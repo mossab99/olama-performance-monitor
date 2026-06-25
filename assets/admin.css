@@ -1,0 +1,449 @@
+.olama-perf-admin .nav-tab-wrapper {
+    margin-bottom: 18px;
+}
+
+.olama-perf-panel {
+    background: #fff;
+    border: 1px solid #dcdcde;
+    border-radius: 6px;
+    margin: 0 0 18px;
+    padding: 16px;
+}
+
+.olama-perf-panel h2 {
+    margin-top: 0;
+}
+
+.olama-perf-status {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 14px;
+}
+
+.olama-perf-status span,
+.olama-perf-status strong {
+    background: #f6f7f7;
+    border-radius: 4px;
+    padding: 6px 9px;
+}
+
+.olama-perf-status.is-on strong {
+    background: #d1e7dd;
+    color: #0f5132;
+}
+
+.olama-perf-status.is-off strong {
+    background: #f8d7da;
+    color: #842029;
+}
+
+.olama-perf-actions,
+.olama-perf-inline-actions {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.olama-perf-inline-form {
+    display: inline-block;
+    margin: 0;
+}
+
+.olama-perf-settings,
+.olama-perf-rule-form {
+    align-items: end;
+    display: grid;
+    gap: 12px;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    margin-top: 16px;
+}
+
+.olama-perf-settings label,
+.olama-perf-rule-form label {
+    display: grid;
+    gap: 5px;
+    font-weight: 600;
+}
+
+.olama-perf-check {
+    align-items: center;
+    display: flex !important;
+    gap: 6px;
+}
+
+.olama-perf-truncate {
+    display: block;
+    max-width: 520px;
+    overflow-wrap: anywhere;
+}
+
+.olama-perf-admin code {
+    white-space: normal;
+}
+
+.olama-perf-kpis {
+    display: grid;
+    gap: 12px;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    margin: 0 0 18px;
+}
+
+.olama-perf-kpi {
+    background: #fff;
+    border: 1px solid #dcdcde;
+    border-left: 4px solid #72aee6;
+    border-radius: 6px;
+    padding: 14px;
+}
+
+.olama-perf-kpi strong {
+    display: block;
+    font-size: 24px;
+    line-height: 1.2;
+    margin: 6px 0;
+    overflow-wrap: anywhere;
+}
+
+.olama-perf-kpi-label,
+.olama-perf-kpi-subtext {
+    color: #646970;
+    display: block;
+}
+
+.olama-perf-kpi.is-normal {
+    border-left-color: #00a32a;
+}
+
+.olama-perf-kpi.is-slow,
+.olama-perf-kpi.is-warning {
+    border-left-color: #dba617;
+}
+
+.olama-perf-kpi.is-critical {
+    border-left-color: #d63638;
+}
+
+.olama-perf-incident.has-issue {
+    border-left: 4px solid #d63638;
+}
+
+.olama-perf-incident.is-clear {
+    border-left: 4px solid #00a32a;
+}
+
+.olama-perf-lead {
+    font-size: 15px;
+    margin-top: 0;
+}
+
+.olama-perf-filter-bar {
+    align-items: end;
+    display: grid;
+    gap: 12px;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+
+.olama-perf-filter-bar label {
+    display: grid;
+    gap: 5px;
+    font-weight: 600;
+}
+
+.olama-perf-filter-actions {
+    align-items: center;
+    display: flex;
+    gap: 8px;
+}
+
+.olama-perf-charts {
+    display: grid;
+    gap: 18px;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+}
+
+.olama-perf-chart {
+    min-height: 230px;
+}
+
+.olama-perf-bar-row {
+    align-items: center;
+    display: grid;
+    gap: 8px;
+    grid-template-columns: minmax(120px, 1.2fr) minmax(120px, 2fr) 74px;
+    margin: 9px 0;
+}
+
+.olama-perf-bar-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.olama-perf-bar-track {
+    background: #f0f0f1;
+    border-radius: 4px;
+    height: 12px;
+    overflow: hidden;
+}
+
+.olama-perf-bar-track span {
+    background: #2271b1;
+    display: block;
+    height: 100%;
+}
+
+.olama-perf-segmented {
+    background: #f0f0f1;
+    border-radius: 999px;
+    display: flex;
+    height: 20px;
+    overflow: hidden;
+}
+
+.olama-perf-segmented span,
+.olama-perf-legend i {
+    background: #72aee6;
+    display: inline-block;
+}
+
+.olama-perf-segmented .type-ajax,
+.olama-perf-legend .type-ajax {
+    background: #2271b1;
+}
+
+.olama-perf-segmented .type-admin,
+.olama-perf-legend .type-admin {
+    background: #00a32a;
+}
+
+.olama-perf-segmented .type-frontend,
+.olama-perf-legend .type-frontend {
+    background: #dba617;
+}
+
+.olama-perf-segmented .type-rest,
+.olama-perf-legend .type-rest {
+    background: #8c8f94;
+}
+
+.olama-perf-segmented .type-cron,
+.olama-perf-legend .type-cron {
+    background: #d63638;
+}
+
+.olama-perf-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.olama-perf-legend i {
+    border-radius: 2px;
+    height: 10px;
+    margin-right: 5px;
+    width: 10px;
+}
+
+.olama-perf-timeline {
+    align-items: end;
+    border-bottom: 1px solid #dcdcde;
+    display: flex;
+    gap: 3px;
+    height: 150px;
+    padding-top: 8px;
+}
+
+.olama-perf-timeline span {
+    background: #2271b1;
+    border-radius: 3px 3px 0 0;
+    flex: 1;
+    min-width: 3px;
+}
+
+.olama-perf-rec-grid,
+.olama-perf-compare-grid,
+.olama-perf-session-grid {
+    display: grid;
+    gap: 12px;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}
+
+.olama-perf-rec,
+.olama-perf-compare-item {
+    border: 1px solid #dcdcde;
+    border-left: 4px solid #72aee6;
+    border-radius: 6px;
+    padding: 12px;
+}
+
+.olama-perf-rec h3 {
+    margin: 8px 0;
+}
+
+.olama-perf-rec.is-warning {
+    border-left-color: #dba617;
+}
+
+.olama-perf-rec.is-critical {
+    border-left-color: #d63638;
+}
+
+.olama-perf-confidence {
+    color: #646970;
+    font-size: 12px;
+}
+
+.olama-perf-table-wrap {
+    max-height: 620px;
+    overflow: auto;
+}
+
+.olama-perf-log-table th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+}
+
+.olama-perf-log-table .num {
+    text-align: right;
+    white-space: nowrap;
+}
+
+.olama-perf-badge {
+    border-radius: 999px;
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    margin: 1px 2px 1px 0;
+    padding: 4px 7px;
+}
+
+.badge-normal {
+    background: #d1e7dd;
+    color: #0f5132;
+}
+
+.badge-slow,
+.badge-warning,
+.badge-high-memory {
+    background: #fff3cd;
+    color: #664d03;
+}
+
+.badge-critical {
+    background: #f8d7da;
+    color: #842029;
+}
+
+.badge-info {
+    background: #cfe2ff;
+    color: #084298;
+}
+
+.olama-perf-truncate {
+    max-width: 420px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.olama-perf-truncate.muted {
+    color: #646970;
+    font-size: 12px;
+}
+
+.olama-perf-details {
+    display: grid;
+    gap: 4px 10px;
+    grid-template-columns: 150px minmax(160px, 1fr);
+    margin: 10px 0 0;
+    max-width: 560px;
+}
+
+.olama-perf-details dt {
+    color: #646970;
+    font-weight: 600;
+}
+
+.olama-perf-details dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.olama-perf-rule-tools {
+    margin-top: 12px;
+}
+
+.olama-perf-session-grid span {
+    background: #f6f7f7;
+    border: 1px solid #dcdcde;
+    border-radius: 6px;
+    display: grid;
+    gap: 5px;
+    padding: 10px;
+}
+
+.olama-perf-session-grid strong {
+    color: #646970;
+    font-size: 12px;
+    text-transform: uppercase;
+}
+
+.olama-perf-collapsible {
+    padding: 0;
+}
+
+.olama-perf-collapsible > summary {
+    align-items: center;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    list-style: none;
+    padding: 14px 16px;
+}
+
+.olama-perf-collapsible > summary::-webkit-details-marker {
+    display: none;
+}
+
+.olama-perf-collapsible > summary span {
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.olama-perf-collapsible > summary strong {
+    background: #f0f0f1;
+    border-radius: 999px;
+    color: #50575e;
+    padding: 3px 9px;
+}
+
+.olama-perf-collapsible[open] {
+    padding-bottom: 16px;
+}
+
+.olama-perf-collapsible[open] > .olama-perf-table-wrap,
+.olama-perf-collapsible[open] > table,
+.olama-perf-collapsible[open] > p {
+    margin-left: 16px;
+    margin-right: 16px;
+}
+
+.olama-perf-row-details summary.button {
+    display: inline-block;
+}
+
+@media (max-width: 782px) {
+    .olama-perf-bar-row {
+        grid-template-columns: 1fr;
+    }
+
+    .olama-perf-details {
+        grid-template-columns: 1fr;
+    }
+}
