@@ -30,11 +30,11 @@ class Olama_Performance_Monitor_Admin {
         }
 
         if (!$has_tools) {
-            add_menu_page('Olama Tools', 'Olama Tools', 'manage_options', 'olama-tools', array($this, 'render_page'), 'dashicons-performance', 58);
+            add_menu_page('Olama Tools', 'Olama Tools', 'olama_access_tools', 'olama-tools', array($this, 'render_page'), 'dashicons-performance', 58);
         }
 
-        add_submenu_page('olama-tools', 'Performance Monitor', 'Performance Monitor', 'manage_options', 'olama-tools', array($this, 'render_page'));
-        add_submenu_page(null, 'Performance Monitor', 'Performance Monitor', 'manage_options', 'olama-performance-monitor', array($this, 'render_page'));
+        add_submenu_page('olama-tools', 'Performance Monitor', 'Performance Monitor', 'olama_access_tools', 'olama-tools', array($this, 'render_page'));
+        add_submenu_page(null, 'Performance Monitor', 'Performance Monitor', 'olama_access_tools', 'olama-performance-monitor', array($this, 'render_page'));
     }
 
     public function enqueue_assets($hook_suffix) {
@@ -47,7 +47,7 @@ class Olama_Performance_Monitor_Admin {
     }
 
     public function handle_actions() {
-        if (!current_user_can('manage_options') || empty($_POST['olama_perf_action'])) {
+        if (!current_user_can('olama_access_tools') || empty($_POST['olama_perf_action'])) {
             return;
         }
 
@@ -100,7 +100,7 @@ class Olama_Performance_Monitor_Admin {
     }
 
     public function render_page() {
-        if (!current_user_can('manage_options')) {
+        if (!current_user_can('olama_access_tools')) {
             wp_die(esc_html__('You do not have permission to access this page.', 'olama-performance-monitor'));
         }
 

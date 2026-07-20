@@ -10,7 +10,7 @@ class Olama_Performance_Monitor_Exporter {
     }
 
     public function handle_export() {
-        if (!current_user_can('manage_options')) {
+        if (!current_user_can('olama_access_tools')) {
             wp_die(esc_html__('You do not have permission to export performance logs.', 'olama-performance-monitor'));
         }
 
