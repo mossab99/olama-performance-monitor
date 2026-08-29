@@ -64,7 +64,7 @@ class Olama_Security_Installer {
         foreach (array('events', 'baselines', 'baseline_items', 'scans') as $suffix) {
             $wpdb->query("DROP TABLE IF EXISTS `{$wpdb->prefix}olama_security_{$suffix}`");
         }
-        foreach (array(OLAMA_SECURITY_OPTION_SETTINGS, OLAMA_SECURITY_OPTION_DB_VERSION, OLAMA_SECURITY_OPTION_INITIAL_REFERENCE, OLAMA_SECURITY_OPTION_HEARTBEAT, self::MIGRATION_LOCK, 'olama_security_scan_lock_foundation', 'olama_security_upload_cursor', 'olama_security_initial_upload_reference', 'olama_security_initial_upload_reference_complete', 'olama_security_registration_times', 'olama_security_last_foundation_snapshot', 'olama_security_repair_ioc_catalog_self_scan', 'olama_security_pending_notifications') as $option) {
+        foreach (array(OLAMA_SECURITY_OPTION_SETTINGS, OLAMA_SECURITY_OPTION_DB_VERSION, OLAMA_SECURITY_OPTION_INITIAL_REFERENCE, OLAMA_SECURITY_OPTION_HEARTBEAT, self::MIGRATION_LOCK, 'olama_security_scan_lock_foundation', 'olama_security_upload_cursor', 'olama_security_initial_upload_reference', 'olama_security_initial_upload_reference_complete', 'olama_security_registration_times', 'olama_security_last_foundation_snapshot', 'olama_security_repair_ioc_catalog_self_scan', 'olama_security_repair_111_expected_update', 'olama_security_code_version', 'olama_security_pending_notifications') as $option) {
             delete_option($option);
         }
         foreach (array('olama_security_quick_scan', 'olama_security_heartbeat', 'olama_security_notify', 'olama_security_continue_scan') as $hook) {
@@ -91,6 +91,23 @@ class Olama_Security_Installer {
             )
         );
         add_option('olama_security_repair_ioc_catalog_self_scan', time(), '', false);
+    }
+
+    public static function repair_111_expected_update() {
+        if (get_option('olama_security_repair_111_expected_update', false)) { return; }
+        global $wpdb;
+        $base = 'plugins/' . basename(OLAMA_PERF_DIR) . '/includes/security/';
+        $keys = array($base.'class-olama-security-admin.php',$base.'class-olama-security-bootstrap.php',$base.'class-olama-security-file-monitor.php',$base.'class-olama-security-installer.php');
+        $placeholders = implode(',', array_fill(0, count($keys), '%s'));
+        $args = array_merge(array('Expected security monitor update — review required','Files changed by the reviewed 1.1.1 corrective deployment; hashes still require baseline review.'),$keys);
+        $wpdb->query($wpdb->prepare("UPDATE {$wpdb->prefix}olama_security_events SET severity='WARNING',title=%s,description=%s,updated_at=NOW() WHERE event_type='critical_file_integrity' AND status IN ('OPEN','ACKNOWLEDGED') AND object_key IN ({$placeholders})",$args));
+        add_option('olama_security_repair_111_expected_update', time(), '', false);
+    }
+
+    public static function track_code_version() {
+        $previous = (string) get_option('olama_security_code_version', '');
+        if ($previous && version_compare($previous, OLAMA_PERF_VERSION, '<')) { set_transient('olama_security_expected_self_update', time(), 15 * MINUTE_IN_SECONDS); }
+        update_option('olama_security_code_version', OLAMA_PERF_VERSION, false);
     }
 
     private static function acquire_migration_lock() {
