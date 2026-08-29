@@ -34,6 +34,7 @@ class Olama_Security_Bootstrap {
         (new Olama_Security_Notifier())->init();
         Olama_Security_Installer::repair_110_false_positive();
         Olama_Security_Installer::repair_111_expected_update();
+        Olama_Security_Installer::repair_112_expected_hashes();
         Olama_Security_Installer::track_code_version();
 
         if (is_admin()) {
