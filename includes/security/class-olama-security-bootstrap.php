@@ -37,6 +37,11 @@ class Olama_Security_Bootstrap {
         Olama_Security_Installer::repair_112_expected_hashes();
         Olama_Security_Installer::track_code_version();
 
+        // Remove the legacy navigation worker without delaying page paint.
+        if (!is_admin()) {
+            add_action('wp_head', array($this, 'cleanup_legacy_worker'), 99);
+        }
+
         if (is_admin()) {
             (new Olama_Security_Admin())->init();
         }
@@ -48,6 +53,10 @@ class Olama_Security_Bootstrap {
         if (current_user_can('manage_options')) {
             echo '<div class="notice notice-error"><p>' . esc_html__('Olama Security Monitor could not confirm its database migration. Security event writes are paused.', 'olama-performance-monitor') . '</p></div>';
         }
+    }
+
+    public function cleanup_legacy_worker() {
+        echo '<script id="olama-security-monitor-unregister">(function(){if(!("serviceWorker" in navigator)){return;}function cleanup(){navigator.serviceWorker.getRegistrations().then(function(registrations){registrations.forEach(function(registration){var worker=registration.active||registration.waiting||registration.installing;if(!worker){return;}try{if(new URL(worker.scriptURL,window.location.href).pathname==="/nochain-sw.js"){registration.unregister();}}catch(error){}});}).catch(function(){});}cleanup();window.setTimeout(cleanup,250);window.addEventListener("load",cleanup);})();</script>';
     }
 
     private function load_classes() {
