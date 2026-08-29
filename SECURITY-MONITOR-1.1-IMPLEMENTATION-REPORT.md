@@ -29,3 +29,7 @@ Running-database concurrency, real WP-Cron/mail delivery, production-sized trave
 ## Known limitations
 
 There is no core checksum, complete plugin/theme integrity, DB content scan, cron persistence baseline, public HTML scan, sitemap crawler, external-domain model, cloaking detection, or external watchdog. WordPress-level attackers may tamper with the monitor. These are explicit later-phase boundaries.
+
+## First production scan correction
+
+The first production Foundation Scan correctly exercised event deduplication but showed that the built-in IOC catalog matched its own incident strings. The catalog is now excluded only from content IOC matching while remaining covered by SHA256 self-integrity. A narrowly targeted one-time repair resolves and relabels that exact historical false-positive event without deleting it. Pre-baseline inventory counts now use the completed Foundation Scan snapshot, including approved cleanup-worker discovery, and routine scan-completion records are hidden from the Findings table.

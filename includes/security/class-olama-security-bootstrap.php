@@ -32,6 +32,7 @@ class Olama_Security_Bootstrap {
         Olama_Security_Scheduler::init();
         (new Olama_Security_Observer())->init();
         (new Olama_Security_Notifier())->init();
+        Olama_Security_Installer::repair_110_false_positive();
 
         if (is_admin()) {
             (new Olama_Security_Admin())->init();

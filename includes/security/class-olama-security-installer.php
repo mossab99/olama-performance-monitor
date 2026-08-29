@@ -64,13 +64,33 @@ class Olama_Security_Installer {
         foreach (array('events', 'baselines', 'baseline_items', 'scans') as $suffix) {
             $wpdb->query("DROP TABLE IF EXISTS `{$wpdb->prefix}olama_security_{$suffix}`");
         }
-        foreach (array(OLAMA_SECURITY_OPTION_SETTINGS, OLAMA_SECURITY_OPTION_DB_VERSION, OLAMA_SECURITY_OPTION_INITIAL_REFERENCE, OLAMA_SECURITY_OPTION_HEARTBEAT, self::MIGRATION_LOCK, 'olama_security_scan_lock_foundation', 'olama_security_upload_cursor', 'olama_security_initial_upload_reference', 'olama_security_initial_upload_reference_complete', 'olama_security_registration_times', 'olama_security_last_foundation_snapshot', 'olama_security_pending_notifications') as $option) {
+        foreach (array(OLAMA_SECURITY_OPTION_SETTINGS, OLAMA_SECURITY_OPTION_DB_VERSION, OLAMA_SECURITY_OPTION_INITIAL_REFERENCE, OLAMA_SECURITY_OPTION_HEARTBEAT, self::MIGRATION_LOCK, 'olama_security_scan_lock_foundation', 'olama_security_upload_cursor', 'olama_security_initial_upload_reference', 'olama_security_initial_upload_reference_complete', 'olama_security_registration_times', 'olama_security_last_foundation_snapshot', 'olama_security_repair_ioc_catalog_self_scan', 'olama_security_pending_notifications') as $option) {
             delete_option($option);
         }
         foreach (array('olama_security_quick_scan', 'olama_security_heartbeat', 'olama_security_notify', 'olama_security_continue_scan') as $hook) {
             wp_clear_scheduled_hook($hook);
         }
         delete_transient('olama_security_expected_self_update');
+    }
+
+    public static function repair_110_false_positive() {
+        if (get_option('olama_security_repair_ioc_catalog_self_scan', false)) {
+            return;
+        }
+        global $wpdb;
+        $table = $wpdb->prefix . 'olama_security_events';
+        $object_key = 'plugins/' . basename(OLAMA_PERF_DIR) . '/includes/security/class-olama-security-ioc.php';
+        $wpdb->query(
+            $wpdb->prepare(
+                "UPDATE {$table} SET status='RESOLVED', resolved_at=%s, updated_at=%s, title=%s, description=%s WHERE event_type='critical_file_integrity' AND object_key=%s AND title='Known IOC detected in monitored file' AND status IN ('OPEN','ACKNOWLEDGED')",
+                current_time('mysql'),
+                current_time('mysql'),
+                'Resolved false positive: built-in IOC catalog',
+                'Resolved automatically: the built-in IOC catalog contains incident indicators by design and remains protected by SHA256 self-integrity monitoring.',
+                $object_key
+            )
+        );
+        add_option('olama_security_repair_ioc_catalog_self_scan', time(), '', false);
     }
 
     private static function acquire_migration_lock() {
