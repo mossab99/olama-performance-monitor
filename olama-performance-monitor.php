@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: Olama Performance Monitor
- * Description: Controlled internal diagnostics for slow WordPress, admin, AJAX, REST, cron, and frontend requests.
- * Version: 1.0.0
+ * Description: Controlled performance diagnostics and always-observing security integrity monitoring for WordPress.
+ * Version: 1.1.0
  * Author: Olama
  * Text Domain: olama-performance-monitor
  */
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('OLAMA_PERF_VERSION', '1.0.0');
+define('OLAMA_PERF_VERSION', '1.1.0');
 define('OLAMA_PERF_FILE', __FILE__);
 define('OLAMA_PERF_DIR', plugin_dir_path(__FILE__));
 define('OLAMA_PERF_URL', plugin_dir_url(__FILE__));
@@ -25,8 +25,21 @@ require_once OLAMA_PERF_DIR . 'includes/class-olama-performance-monitor-logger.p
 require_once OLAMA_PERF_DIR . 'includes/class-olama-performance-monitor-analyzer.php';
 require_once OLAMA_PERF_DIR . 'includes/class-olama-performance-monitor-exporter.php';
 require_once OLAMA_PERF_DIR . 'includes/class-olama-performance-monitor-admin.php';
+require_once OLAMA_PERF_DIR . 'includes/security/class-olama-security-bootstrap.php';
 
 register_activation_hook(__FILE__, array('Olama_Performance_Monitor_Activator', 'activate'));
+
+function olama_security_monitor_activate() {
+    require_once OLAMA_PERF_DIR . 'includes/security/class-olama-security-bootstrap.php';
+    foreach (array('installer', 'scheduler', 'health', 'events', 'ioc', 'user-monitor', 'plugin-monitor', 'service-worker', 'file-monitor', 'baseline', 'scanner') as $class) {
+        require_once OLAMA_PERF_DIR . 'includes/security/class-olama-security-' . $class . '.php';
+    }
+    if (Olama_Security_Installer::maybe_migrate()) {
+        Olama_Security_Scheduler::init();
+        Olama_Security_Scheduler::ensure();
+    }
+}
+register_activation_hook(__FILE__, 'olama_security_monitor_activate');
 
 function olama_performance_monitor_boot() {
     $classifier = new Olama_Performance_Monitor_Classifier();
@@ -43,6 +56,11 @@ function olama_performance_monitor_boot() {
 }
 add_action('plugins_loaded', 'olama_performance_monitor_boot', 1);
 
+function olama_security_monitor_boot() {
+    Olama_Security_Bootstrap::instance()->init();
+}
+add_action('plugins_loaded', 'olama_security_monitor_boot', 2);
+
 function olama_performance_monitor_uninstall() {
     if (!defined('OLAMA_PERF_REMOVE_DATA_ON_UNINSTALL') || !OLAMA_PERF_REMOVE_DATA_ON_UNINSTALL) {
         return;
@@ -53,5 +71,11 @@ function olama_performance_monitor_uninstall() {
     $wpdb->query("DROP TABLE IF EXISTS `{$wpdb->prefix}olama_performance_module_rules`");
     delete_option(OLAMA_PERF_OPTION_SETTINGS);
     delete_option(OLAMA_PERF_OPTION_STATE);
+    if (class_exists('Olama_Security_Installer')) {
+        Olama_Security_Installer::uninstall();
+    } else {
+        require_once OLAMA_PERF_DIR . 'includes/security/class-olama-security-installer.php';
+        Olama_Security_Installer::uninstall();
+    }
 }
 register_uninstall_hook(__FILE__, 'olama_performance_monitor_uninstall');

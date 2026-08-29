@@ -1,0 +1,22 @@
+<?php
+if (!defined('ABSPATH')) { exit; }
+class Olama_Security_User_Monitor {
+    public static function privileged_capabilities() { return apply_filters('olama_security_privileged_capabilities',array('manage_options','promote_users','create_users','edit_users','delete_users','install_plugins','activate_plugins','update_plugins','update_themes','update_core','edit_theme_options')); }
+    public static function is_privileged($user) { $user=$user instanceof WP_User?$user:get_userdata(absint($user)); if(!$user){return false;} foreach(self::privileged_capabilities() as $cap){if($user->has_cap($cap)){return true;}} return false; }
+    public static function privileged_user_ids() { global $wpdb;$terms=self::privileged_capabilities();$roles=wp_roles();foreach((array)$roles->roles as $slug=>$definition){foreach(self::privileged_capabilities() as $cap){if(!empty($definition['capabilities'][$cap])){$terms[]=$slug;break;}}}$terms=array_values(array_unique(array_filter(array_map('sanitize_key',$terms))));$clauses=array();$args=array($wpdb->prefix.'capabilities');foreach($terms as $term){$clauses[]='meta_value LIKE %s';$args[]='%'.$wpdb->esc_like('"'.$term.'"').'%';}if(!$clauses){return array();}$sql="SELECT DISTINCT user_id FROM {$wpdb->usermeta} WHERE meta_key=%s AND (".implode(' OR ',$clauses).')';$candidates=$wpdb->get_col($wpdb->prepare($sql,$args));$ids=array();foreach($candidates as $id){if(self::is_privileged($id)){$ids[]=(int)$id;}}sort($ids);return $ids; }
+    public static function compare() {
+        $current=self::privileged_user_ids();$baseline=Olama_Security_Baseline::active_items('privileged_user');$approved=array_map('intval',array_keys($baseline));
+        $initial=(array)get_option(OLAMA_SECURITY_OPTION_INITIAL_REFERENCE,array());$reference=!empty($approved)?$approved:array_map('intval',$initial['privileged_users']??array());
+        foreach(array_diff($current,$reference) as $id){Olama_Security_Events::record(array('severity'=>'CRITICAL','category'=>'users','event_type'=>'privileged_user_added','object_type'=>'user','object_key'=>(string)$id,'title'=>'New privileged user detected','description'=>'A user gained high-risk administrative capabilities.','evidence'=>array('user_id'=>$id,'context'=>self::context())));}
+        foreach(array_diff($reference,$current) as $id){Olama_Security_Events::record(array('severity'=>'HIGH','category'=>'users','event_type'=>'privileged_user_removed','object_type'=>'user','object_key'=>(string)$id,'title'=>'Privileged access removed','description'=>'A previously referenced privileged user no longer has privileged access.'));;}
+        return count($current);
+    }
+    public static function observe_registration($user_id) {
+        self::compare();$now=time();$events=(array)get_option('olama_security_registration_times',array());$events[]=array('time'=>$now,'authenticated'=>is_user_logged_in()?1:0,'context'=>self::context());$events=array_values(array_filter($events,function($v)use($now){return !empty($v['time'])&&$v['time']>$now-HOUR_IN_SECONDS;}));update_option('olama_security_registration_times',$events,false);
+        $settings=Olama_Security_Installer::settings();$ten=count(array_filter($events,function($v)use($now){return $v['time']>$now-10*MINUTE_IN_SECONDS;}));$hour=count($events);
+        $sev='';if($ten>=(int)$settings['reg_10_critical']||$hour>=(int)$settings['reg_60_critical']){$sev='CRITICAL';}elseif($ten>=(int)$settings['reg_10_warning']||$hour>=(int)$settings['reg_60_warning']){$sev='WARNING';}
+        if($sev){Olama_Security_Events::record(array('severity'=>$sev,'category'=>'registration','event_type'=>'registration_rate','object_type'=>'users','object_key'=>'registration-rate','title'=>'Unusual user registration rate','description'=>'Registration volume crossed a configured threshold.','evidence'=>array('ten_minutes'=>$ten,'one_hour'=>$hour)));}
+        Olama_Security_Events::record(array('severity'=>'INFO','category'=>'users','event_type'=>'user_registered','object_type'=>'user','object_key'=>(string)$user_id,'title'=>'User registered','evidence'=>array('context'=>self::context(),'authenticated'=>is_user_logged_in()?1:0)));
+    }
+    public static function context(){if(defined('WP_CLI')&&WP_CLI){return 'wp-cli';}if(wp_doing_cron()){return 'cron';}if(wp_doing_ajax()){return 'ajax';}if(defined('REST_REQUEST')&&REST_REQUEST){return 'rest';}return is_admin()?'admin':'frontend';}
+}

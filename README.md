@@ -1,31 +1,48 @@
 # Olama Performance Monitor
 
-Internal WordPress diagnostic plugin for short, administrator-controlled performance windows.
+Production WordPress diagnostics with two independent subsystems: the existing opt-in Performance Monitor and the always-observing OLAMA Security Monitor foundation.
 
-## Behavior
+## Performance Monitor
 
-- Off by default.
-- Administrators can start monitoring for 5, 15, or 30 minutes.
-- AJAX requests are logged while enabled.
-- Non-AJAX requests are logged only when slower than the configured threshold.
-- Logs are stored in custom database tables and capped by retention settings.
-- CSV and JSON exports are available only to `manage_options` users.
-- IP addresses are masked and request bodies, cookies, passwords, uploaded file contents, and nonce values are not logged.
+- Off by default; administrators can run 5, 15, or 30 minute diagnostic windows.
+- Preserves the existing logger, analyzer, classifier, baseline, module rules, and CSV/JSON exports.
+- Open at **Olama Tools > Performance Monitor**.
 
-## Admin
+## OLAMA Security Monitor 1.1.0
 
-Open `Olama Tools > Performance Monitor`.
+The security foundation provides detection, integrity monitoring, change monitoring, early warning, and auditability. It is not antivirus software and cannot guarantee breach prevention or remove malware.
 
-Tabs:
+Core observers remain active even when performance logging is off or scheduled security scans are paused. They watch important plugin, user, role, direct capability, registration, and option changes. Scheduled scans compare privileged users, plugin inventories, MU plugins, drop-ins, critical files, uploads executables, Service Workers, and the monitor's own files.
 
-- Dashboard
-- Module Rules
-- Unknown Modules
+The first observed state is **UNREVIEWED**, not trusted. Until an administrator reviews a Foundation Scan and creates a trusted baseline, status remains **UNKNOWN**. Existing executable uploads are never bulk-approved; approve a reviewed file individually by relative path and SHA256.
 
-## Data Removal
+Open at **Olama Tools > Security Monitor**. Access defaults to `manage_options` and is filterable with `olama_security_capability`.
 
-By default, uninstall leaves diagnostic data in place. To remove tables and options on uninstall, define:
+### Scheduling, privacy, and alerts
+
+- Quick scan and independent heartbeat: every five minutes by default.
+- The heartbeat continues while scans are intentionally paused.
+- Uploads traversal is incremental, bounded, resumable, and never follows symlinks.
+- Stale heartbeat or `DISABLE_WP_CRON` produces an operational warning, not a malware claim.
+- New CRITICAL findings queue `wp_mail()` alerts with fingerprint cooldown and recurrence/escalation bypass.
+- Evidence excludes request bodies, passwords, cookies, nonces, authorization headers, and credentials. IPs are masked by default.
+
+For production, use a real server scheduler for `wp-cron.php` when traffic-driven WP-Cron is disabled. The plugin does not configure server cron.
+
+### Service Workers
+
+Root JavaScript is inspected statically; JavaScript is never executed. `/nochain-sw.js` is recognized as the temporary cleanup worker only at SHA256 `c5552332196f115a5bfd65a42952cc13779bc5d54d87e5f17ef59034b740b507`; review is required after 2026-09-30 in the WordPress timezone.
+
+### Limitations
+
+WordPress cannot provide root, host, firewall, Cloudflare, DNS, or external-watchdog visibility. A filesystem-privileged attacker may tamper with this monitor. Version 1.1.0 does not scan core checksums, complete plugin/theme trees, database content, public HTML, external domains, or sitemaps.
+
+## Data removal
+
+Uninstall preserves all data by default. To remove both subsystems' tables, options, locks, and schedules, define:
 
 ```php
 define('OLAMA_PERF_REMOVE_DATA_ON_UNINSTALL', true);
 ```
+
+See `SECURITY-MONITOR-ARCHITECTURE.md`, `SECURITY-MONITOR-1.1-TEST-PLAN.md`, and `SECURITY-MONITOR-1.1-IMPLEMENTATION-REPORT.md`.
