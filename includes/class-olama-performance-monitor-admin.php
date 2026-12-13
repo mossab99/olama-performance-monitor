@@ -13,6 +13,7 @@ class Olama_Performance_Monitor_Admin {
     }
 
     public function init() {
+        Olama_Overview::boot();
         add_action('admin_menu', array($this, 'register_menu'));
         add_action('admin_init', array($this, 'handle_actions'));
         add_action('admin_enqueue_scripts', array($this, 'enqueue_assets'));
@@ -55,7 +56,15 @@ class Olama_Performance_Monitor_Admin {
 
         $action = sanitize_key(wp_unslash($_POST['olama_perf_action']));
 
-        if ('start' === $action) {
+        if ('ops' === $action && current_user_can('manage_options')) {
+            foreach (['record','mail'] as $key) {
+                update_option('olama_ops_'.$key, isset($_POST[$key]) ? 1 : 0, true);
+            }
+            $this->redirect_with_message('settings_saved','settings');
+        } elseif ('protect' === $action && current_user_can('manage_options')) {
+            update_option('olama_ops_protect', empty($_POST['enable']) ? 0 : time()+3600,true);
+            $this->redirect_with_message('settings_saved','settings');
+        } elseif ('start' === $action) {
             Olama_Performance_Monitor_Logger::start(isset($_POST['minutes']) ? absint($_POST['minutes']) : 15);
             $this->redirect_with_message('monitor_started');
         } elseif ('stop' === $action) {
@@ -77,10 +86,10 @@ class Olama_Performance_Monitor_Admin {
             $this->redirect_with_message('logs_reclassified', '', array('updated' => $updated));
         } elseif ('save_baseline' === $action) {
             $this->save_baseline_snapshot();
-            $this->redirect_with_message('baseline_saved');
+            $this->redirect_with_message('baseline_saved','dashboard');
         } elseif ('save_settings' === $action) {
             $this->save_settings();
-            $this->redirect_with_message('settings_saved');
+            $this->redirect_with_message('settings_saved','settings');
         } elseif ('save_rule' === $action) {
             $created = $this->save_rule();
             $this->redirect_with_message($created ? 'rule_created' : 'rule_saved', 'rules');
@@ -104,9 +113,9 @@ class Olama_Performance_Monitor_Admin {
             wp_die(esc_html__('You do not have permission to access this page.', 'olama-performance-monitor'));
         }
 
-        $tab = isset($_GET['tab']) ? sanitize_key(wp_unslash($_GET['tab'])) : 'dashboard';
-        if (!in_array($tab, array('dashboard', 'rules', 'unknown'), true)) {
-            $tab = 'dashboard';
+        $tab = isset($_GET['tab']) ? sanitize_key(wp_unslash($_GET['tab'])) : 'overview';
+        if (!in_array($tab, array('overview','exams','incidents','settings','dashboard','rules','unknown'), true)) {
+            $tab = 'overview';
         }
 
         echo '<div class="wrap olama-perf-admin">';
@@ -114,7 +123,11 @@ class Olama_Performance_Monitor_Admin {
         $this->render_notice();
         $this->render_tabs($tab);
 
-        if ('rules' === $tab) {
+        if ('settings' === $tab) {
+            $this->render_settings();
+        } elseif (in_array($tab,['overview','exams','incidents'],true)) {
+            Olama_Overview::render($tab);
+        } elseif ('rules' === $tab) {
             $this->render_rules_tab();
         } elseif ('unknown' === $tab) {
             $this->render_unknown_tab();
@@ -130,46 +143,17 @@ class Olama_Performance_Monitor_Admin {
         $settings = Olama_Performance_Monitor_Logger::get_settings();
         $enabled  = Olama_Performance_Monitor_Logger::is_currently_enabled();
         $filters  = $this->dashboard_filters();
-        $report   = (new Olama_Performance_Monitor_Analyzer($filters))->report();
+        $analyzer = new Olama_Performance_Monitor_Analyzer($filters);
+        $report   = $analyzer->report();
+        $cpu_ready = Olama_Performance_Monitor_Activator::maybe_upgrade();
 
-        echo '<section class="olama-perf-panel">';
-        echo '<h2>Current Monitor Status</h2>';
-        echo '<div class="olama-perf-status ' . ($enabled ? 'is-on' : 'is-off') . '">';
-        echo '<strong>' . esc_html($enabled ? 'Enabled' : 'Disabled') . '</strong>';
-        echo '<span>Time remaining: ' . esc_html($this->time_remaining($state)) . '</span>';
-        echo '<span>Slow threshold: ' . esc_html($settings['slow_threshold_ms']) . 'ms</span>';
-        echo '<span>Memory warning: ' . esc_html($settings['memory_warning_mb']) . 'MB</span>';
-        echo '<span>Critical duration: ' . esc_html($settings['critical_duration_ms']) . 'ms</span>';
-        echo '<span>Stored rows: ' . esc_html(number_format_i18n($report['total_logs'])) . '</span>';
-        echo '</div>';
-
-        echo '<div class="olama-perf-actions">';
-        foreach (array(5, 15, 30) as $minutes) {
-            $this->post_button('Start ' . $minutes . ' minutes', 'start', array('minutes' => $minutes), 'button button-primary');
-        }
-        $this->post_button('Stop', 'stop', array(), 'button');
-        $this->post_button('Clear logs', 'clear_logs', array(), 'button');
-        $this->post_button('Clear Detection Cache', 'clear_cache', array(), 'button');
-        $this->post_button('Reclassify Existing Logs', 'reclassify_logs', array(), 'button');
-        $this->post_button('Clear and Start 15-minute Diagnostic', 'clear_start_15', array(), 'button button-primary');
+        echo '<p>Request statistics use retained rows and report filters. Session and CPU panels use their own capture windows. Continuous recording includes sampled traffic.</p>';
         $this->post_button('Save Current Summary as Baseline', 'save_baseline', array(), 'button');
         echo '<a class="button" href="' . esc_url(wp_nonce_url(admin_url('admin-post.php?action=olama_perf_export&format=csv'), 'olama_perf_export')) . '">Export CSV</a>';
         echo '<a class="button" href="' . esc_url(wp_nonce_url(admin_url('admin-post.php?action=olama_perf_export&format=json'), 'olama_perf_export')) . '">Export JSON</a>';
-        echo '</div>';
-
-        echo '<form method="post" class="olama-perf-settings">';
-        wp_nonce_field('olama_perf_action');
-        echo '<input type="hidden" name="olama_perf_action" value="save_settings">';
-        $this->number_field('Slow threshold ms', 'slow_threshold_ms', $settings['slow_threshold_ms']);
-        $this->number_field('Memory warning MB', 'memory_warning_mb', $settings['memory_warning_mb']);
-        $this->number_field('Critical duration ms', 'critical_duration_ms', $settings['critical_duration_ms']);
-        $this->number_field('Retention rows', 'retention_limit', $settings['retention_limit']);
-        submit_button('Save Settings', 'secondary', 'submit', false);
-        echo '</form>';
-        echo '</section>';
-
         $this->render_kpi_cards($report['kpis']);
-        $this->render_session_summary($state, $report['total_logs']);
+        $this->render_session_summary($state, $report['total_logs'], $cpu_ready);
+        $this->render_capture_cpu($analyzer, $state, $cpu_ready);
         $this->render_incident_summary($report['incident_summary']);
         $this->render_baseline_comparison($report['baseline']);
         $this->render_filter_bar($report['filters'], $report['module_options']);
@@ -182,6 +166,29 @@ class Olama_Performance_Monitor_Admin {
         $this->render_group_table('Slowest Modules', $report['slowest_modules'], array('module', 'count', 'avg_duration', 'max_duration', 'total_duration'));
         $this->render_critical_events($report['critical_events']);
         $this->render_unknown_table($report['unknown_modules'], false);
+    }
+
+    private function render_settings() {
+        $settings = Olama_Performance_Monitor_Logger::get_settings();
+        Olama_Overview::settings();
+        echo '<section class="olama-perf-panel"><h2>Thresholds and storage</h2>';
+        echo '<form method="post" class="olama-perf-settings">';
+        wp_nonce_field('olama_perf_action');
+        echo '<input type="hidden" name="olama_perf_action" value="save_settings">';
+        $this->number_field('Slow threshold ms', 'slow_threshold_ms', $settings['slow_threshold_ms']);
+        $this->number_field('Memory warning MB', 'memory_warning_mb', $settings['memory_warning_mb']);
+        $this->number_field('Critical duration ms', 'critical_duration_ms', $settings['critical_duration_ms']);
+        $this->number_field('Retention rows', 'retention_limit', $settings['retention_limit']);
+        submit_button('Save Settings', 'secondary', 'submit', false);
+        echo '</form>';
+        echo '</section>';
+
+        echo '<details class="olama-perf-panel"><summary>Log maintenance</summary><div class="olama-perf-actions">';
+        $this->post_button('Clear logs', 'clear_logs', array(), 'button');
+        $this->post_button('Clear Detection Cache', 'clear_cache', array(), 'button');
+        $this->post_button('Reclassify Existing Logs', 'reclassify_logs', array(), 'button');
+        $this->post_button('Clear and Start 15-minute Diagnostic', 'clear_start_15', array(), 'button button-primary');
+        echo '</div></details>';
     }
 
     private function render_rules_tab() {
@@ -232,7 +239,11 @@ class Olama_Performance_Monitor_Admin {
 
     private function render_tabs($active) {
         $tabs = array(
-            'dashboard' => 'Dashboard',
+            'overview' => 'Overview',
+            'exams' => 'Exam monitor',
+            'incidents' => 'Incidents',
+            'dashboard' => 'Technical report',
+            'settings' => 'Settings',
             'rules'     => 'Module Rules',
             'unknown'   => 'Unknown Modules',
         );
@@ -263,8 +274,8 @@ class Olama_Performance_Monitor_Admin {
             echo '</section>';
             return;
         }
-        echo '<p class="olama-perf-lead">Main suspected module: <strong>' . esc_html($summary['suspected_module']) . '</strong>.</p>';
-        echo '<p>The slowest request was <code>' . esc_html($summary['request_label']) . '</code>, taking <strong>' . esc_html($summary['max_duration']) . '</strong> and <strong>' . esc_html($summary['max_memory']) . '</strong> peak memory.</p>';
+        echo '<p class="olama-perf-lead">Module to investigate: <strong>' . esc_html($summary['suspected_module']) . '</strong>.</p>';
+        echo '<p>The highlighted request was <code>' . esc_html($summary['request_label']) . '</code>, taking <strong>' . esc_html($summary['max_duration']) . '</strong> and <strong>' . esc_html($summary['max_memory']) . '</strong> peak memory.</p>';
         echo '<p><strong>Reason:</strong> ' . esc_html($summary['reason']) . '</p>';
         echo '<p><strong>Recommendation:</strong> ' . esc_html($summary['recommendation']) . '</p>';
         echo '</section>';
@@ -298,7 +309,7 @@ class Olama_Performance_Monitor_Admin {
 
         echo '<section class="olama-perf-panel"><h2>Filters</h2>';
         echo '<form method="get" class="olama-perf-filter-bar">';
-        echo '<input type="hidden" name="page" value="olama-performance-monitor">';
+        echo '<input type="hidden" name="tab" value="dashboard"><input type="hidden" name="page" value="olama-performance-monitor">';
         echo '<label>Module<select name="module"><option value="">All modules</option>';
         foreach ($modules as $module) {
             echo '<option value="' . esc_attr($module) . '" ' . selected($filters['module'], $module, false) . '>' . esc_html($module) . '</option>';
@@ -409,20 +420,96 @@ class Olama_Performance_Monitor_Admin {
         echo '</div></section>';
     }
 
-    private function render_session_summary($state, $total_logs) {
+    private function render_session_summary($state, $total_logs, $cpu_ready) {
         $started = !empty($state['started_at']) ? (int) $state['started_at'] : 0;
         $expires = !empty($state['expires_at']) ? (int) $state['expires_at'] : 0;
-        $ended = empty($state['enabled']) && $expires ? min($expires, time()) : $expires;
+        $stopped = (int) $state['stopped_at'];
+        $ended = $stopped && $expires ? min($expires, $stopped) : ($expires ?: $stopped);
+        if (!$stopped && empty($state['enabled']) && $expires) {
+            $ended = min($expires, time());
+        }
+        if (Olama_Performance_Monitor_Logger::is_currently_enabled()) $ended = time();
         $duration = ($started && $ended) ? max(0, $ended - $started) : 0;
-        $captured = $started ? $this->session_log_count($started, $ended) : $total_logs;
+        $capture_id = $cpu_ready ? $state['capture_id'] : '';
+        $captured = $started ? $this->session_log_count($started, $ended, $capture_id) : $total_logs;
 
         echo '<section class="olama-perf-panel olama-perf-session"><h2>Diagnostic Session Summary</h2>';
         echo '<div class="olama-perf-session-grid">';
-        echo '<span><strong>Start time</strong>' . esc_html($started ? date_i18n('Y-m-d H:i:s', $started) : 'Not started') . '</span>';
-        echo '<span><strong>End time</strong>' . esc_html($ended ? date_i18n('Y-m-d H:i:s', $ended) : 'Not scheduled') . '</span>';
+        echo '<span><strong>Start time</strong>' . esc_html($started ? wp_date('Y-m-d H:i:s', $started) : 'Not started') . '</span>';
+        echo '<span><strong>End time</strong>' . esc_html($ended ? wp_date('Y-m-d H:i:s', $ended) : 'Not scheduled') . '</span>';
         echo '<span><strong>Duration</strong>' . esc_html($duration ? human_time_diff($started, $ended) : 'Not available') . '</span>';
-        echo '<span><strong>Total captured requests</strong>' . esc_html(number_format_i18n($captured)) . '</span>';
+        echo '<span><strong>Retained session requests</strong>' . esc_html(number_format_i18n($captured)) . '</span>';
         echo '</div></section>';
+    }
+
+    private function render_capture_cpu($analyzer, $state, $ready) {
+        echo '<section class="olama-perf-panel"><h2>PHP CPU by Capture</h2>';
+        if (!$ready) {
+            echo '<p>CPU reporting is unavailable because the performance log database could not be upgraded.</p></section>';
+            return;
+        }
+
+        $options = array();
+        if ($state['capture_id']) {
+            $options[$state['capture_id']] = wp_date('Y-m-d H:i:s', (int) $state['started_at']) . ' (latest)';
+        }
+        foreach ($analyzer->capture_options() as $capture) {
+            if (!isset($options[$capture['capture_id']])) {
+                $options[$capture['capture_id']] = $capture['first_request'];
+            }
+        }
+        if (!$options) {
+            echo '<p>Start a diagnostic capture to collect CPU data. Earlier logs have no CPU measurements.</p></section>';
+            return;
+        }
+
+        $selected = isset($_GET['cpu_capture']) && is_string($_GET['cpu_capture']) ? sanitize_key(wp_unslash($_GET['cpu_capture'])) : '';
+        $capture_id = isset($options[$selected]) ? $selected : array_key_first($options);
+        $page = isset($_GET['page']) && 'olama-tools' === $_GET['page'] ? 'olama-tools' : 'olama-performance-monitor';
+        echo '<form method="get" action="' . esc_url(admin_url('admin.php')) . '">';
+        echo '<input type="hidden" name="tab" value="dashboard"><input type="hidden" name="page" value="' . esc_attr($page) . '">';
+        echo '<label for="olama-perf-cpu-capture">Capture</label> <select id="olama-perf-cpu-capture" name="cpu_capture">';
+        foreach ($options as $id => $label) {
+            echo '<option value="' . esc_attr($id) . '"' . selected($capture_id, $id, false) . '>' . esc_html($label) . '</option>';
+        }
+        echo '</select> <button type="submit" class="button">Show capture</button></form>';
+
+        $cpu = $analyzer->capture_cpu($capture_id);
+        if (empty($cpu['measured'])) {
+            echo '<p>' . esc_html(empty($cpu['requests']) ? 'No requests have been retained for this capture yet.' : 'PHP CPU measurements are unavailable for this capture.') . '</p></section>';
+            return;
+        }
+
+        printf(
+            '<p><strong>%s PHP CPU</strong> across %s of %s retained requests.</p>',
+            esc_html($this->ms((float) $cpu['total_cpu_us'] / 1000)),
+            esc_html(number_format_i18n($cpu['measured'])),
+            esc_html(number_format_i18n($cpu['requests']))
+        );
+        echo '<p>CPU totals include shared PHP work during each request and are grouped by its callback owner. MySQL runs in a separate process. Requests without a single known owner are listed as Unattributed.</p>';
+        $this->render_cpu_table('Top plugins and request owners', $cpu['owners'], false);
+        $this->render_cpu_table('Top actions and routes', $cpu['actions'], true);
+        echo '</section>';
+    }
+
+    private function render_cpu_table($title, $rows, $include_action) {
+        echo '<h3>' . esc_html($title) . '</h3>';
+        echo '<div class="olama-perf-table-wrap"><table class="widefat striped"><thead><tr><th>Request owner</th>';
+        if ($include_action) {
+            echo '<th>Action or route</th>';
+        }
+        echo '<th>Requests</th><th>Total PHP CPU</th><th>Average PHP CPU</th><th>Queries</th></tr></thead><tbody>';
+        foreach ($rows as $row) {
+            echo '<tr><td>' . esc_html($row['request_owner'] ?: 'Unattributed') . '</td>';
+            if ($include_action) {
+                echo '<td><code>' . esc_html($row['request_action'] ?: 'Unknown request') . '</code></td>';
+            }
+            echo '<td>' . esc_html(number_format_i18n($row['requests'])) . '</td>';
+            echo '<td>' . esc_html($this->ms((float) $row['total_cpu_us'] / 1000)) . '</td>';
+            echo '<td>' . esc_html($this->ms((float) $row['avg_cpu_us'] / 1000)) . '</td>';
+            echo '<td>' . esc_html(number_format_i18n($row['queries'])) . '</td></tr>';
+        }
+        echo '</tbody></table></div>';
     }
 
     private function render_log_table($title, $rows) {
@@ -474,9 +561,9 @@ class Olama_Performance_Monitor_Admin {
     }
 
     private function render_critical_events($critical) {
-        echo '<details class="olama-perf-panel olama-perf-collapsible"><summary><span>Recent Critical Events</span><strong>' . esc_html(number_format_i18n(count($critical['events']) + count($critical['repeated']))) . '</strong></summary>';
+        echo '<details class="olama-perf-panel olama-perf-collapsible"><summary><span>Critical durations, memory warnings and frequent actions</span><strong>' . esc_html(number_format_i18n(count($critical['events']) + count($critical['repeated']))) . '</strong></summary>';
         if (empty($critical['events']) && empty($critical['repeated'])) {
-            echo '<p>No critical events yet.</p></details>';
+            echo '<p>No matching events yet.</p></details>';
             return;
         }
         if (!empty($critical['events'])) {
@@ -726,16 +813,22 @@ class Olama_Performance_Monitor_Admin {
         return $count;
     }
 
-    private function session_log_count($started, $ended) {
+    private function session_log_count($started, $ended, $capture_id) {
         global $wpdb;
 
-        $start = date('Y-m-d H:i:s', (int) $started);
+        if ($capture_id) {
+            return (int) $wpdb->get_var($wpdb->prepare(
+                "SELECT COUNT(*) FROM {$wpdb->prefix}olama_performance_logs WHERE capture_id = %s",
+                $capture_id
+            ));
+        }
+        $start = wp_date('Y-m-d H:i:s', (int) $started);
         if ($ended) {
             return (int) $wpdb->get_var(
                 $wpdb->prepare(
                     "SELECT COUNT(*) FROM {$wpdb->prefix}olama_performance_logs WHERE created_at >= %s AND created_at <= %s",
                     $start,
-                    date('Y-m-d H:i:s', (int) $ended)
+                    wp_date('Y-m-d H:i:s', (int) $ended)
                 )
             );
         }
@@ -804,6 +897,9 @@ class Olama_Performance_Monitor_Admin {
             'Request type'           => 'request_type',
             'Method'                 => 'method',
             'Elapsed ms'             => 'elapsed_ms',
+            'PHP CPU'                => 'php_cpu_us',
+            'Request owner'          => 'request_owner',
+            'CPU action or route'    => 'request_action',
             'Peak memory'            => 'peak_mb',
             'Query count'            => 'query_count',
             'Status'                 => 'http_status',
@@ -825,6 +921,9 @@ class Olama_Performance_Monitor_Admin {
             }
             if ('elapsed_ms' === $key) {
                 $value = $this->ms($value);
+            }
+            if ('php_cpu_us' === $key) {
+                $value = isset($row[$key]) ? $this->ms((float) $row[$key] / 1000) : 'Unavailable';
             }
             if ('peak_mb' === $key) {
                 $value = $this->mb($value);
@@ -856,6 +955,8 @@ class Olama_Performance_Monitor_Admin {
             'rule_tested'     => 'Rule tested against recent logs.',
             'logs_reclassified' => 'Existing logs reclassified.',
         );
+        if (in_array($message,['monitor_started','clear_start_15'],true) && !Olama_Performance_Monitor_Logger::is_currently_enabled()) return;
+        if ('monitor_stopped' === $message && Olama_Performance_Monitor_Logger::is_currently_enabled()) return;
         if (isset($labels[$message])) {
             $notice = $labels[$message];
             if ('logs_reclassified' === $message && isset($_GET['updated'])) {

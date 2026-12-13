@@ -41,6 +41,46 @@ class Olama_Performance_Monitor_Analyzer {
         );
     }
 
+    public function capture_options() {
+        global $wpdb;
+        return $wpdb->get_results(
+            "SELECT capture_id, MIN(created_at) AS first_request
+            FROM {$wpdb->prefix}olama_performance_logs
+            WHERE capture_id IS NOT NULL
+            GROUP BY capture_id
+            ORDER BY MAX(id) DESC",
+            ARRAY_A
+        );
+    }
+
+    public function capture_cpu($capture_id) {
+        global $wpdb;
+        $table = $wpdb->prefix . 'olama_performance_logs';
+        $totals = $wpdb->get_row($wpdb->prepare(
+            "SELECT COUNT(*) AS requests, COUNT(php_cpu_us) AS measured, SUM(php_cpu_us) AS total_cpu_us
+            FROM {$table} WHERE capture_id = %s",
+            $capture_id
+        ), ARRAY_A);
+
+        $rankings = array('owners' => array(), 'actions' => array());
+        if (!empty($totals['measured'])) {
+            foreach (array('owners' => 'request_owner', 'actions' => 'request_owner, request_action') as $key => $columns) {
+                $rankings[$key] = $wpdb->get_results($wpdb->prepare(
+                    "SELECT {$columns}, COUNT(*) AS requests, SUM(php_cpu_us) AS total_cpu_us,
+                        AVG(php_cpu_us) AS avg_cpu_us, SUM(query_count) AS queries
+                    FROM {$table}
+                    WHERE capture_id = %s AND php_cpu_us IS NOT NULL
+                    GROUP BY {$columns}
+                    ORDER BY total_cpu_us DESC, {$columns}
+                    LIMIT 20",
+                    $capture_id
+                ), ARRAY_A);
+            }
+        }
+
+        return array_merge($totals ?: array(), $rankings);
+    }
+
     public function top_slowest($limit = 20) {
         global $wpdb;
         $where = $this->where_clause();
@@ -494,8 +534,11 @@ class Olama_Performance_Monitor_Analyzer {
             $reason .= ' It also crossed the high-memory threshold.';
         }
 
-        $recommendation = 'Start with the slowest request and inspect the module callback, database queries, and repeated AJAX pattern.';
+        $recommendation = 'Start with the highlighted request and inspect the module callback, database queries, and repeated AJAX pattern.';
         foreach ($this->recommendations($repeated_ajax, $unknown_modules) as $card) {
+            if ($card['affected_module'] !== $slowest['module'] || $card['detected_pattern'] !== $slowest['request_label']) {
+                continue;
+            }
             $recommendation = $card['suggested_fix'];
             break;
         }

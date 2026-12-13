@@ -5,6 +5,18 @@ if (!defined('ABSPATH')) {
 }
 
 class Olama_Performance_Monitor_Activator {
+    const SCHEMA_OPTION = 'olama_perf_schema_version';
+    const SCHEMA_VERSION = 3;
+
+    public static function maybe_upgrade() {
+        if ((int) get_option(self::SCHEMA_OPTION) === self::SCHEMA_VERSION) {
+            return true;
+        }
+
+        self::activate();
+        return (int) get_option(self::SCHEMA_OPTION) === self::SCHEMA_VERSION;
+    }
+
     public static function activate() {
         global $wpdb;
 
@@ -34,7 +46,22 @@ class Olama_Performance_Monitor_Activator {
             inferred_page_slug varchar(150) DEFAULT NULL,
             inferred_plugin_slug varchar(150) DEFAULT NULL,
             suggested_module varchar(150) DEFAULT NULL,
+            capture_id char(36) DEFAULT NULL,
+            php_cpu_us bigint(20) unsigned DEFAULT NULL,
+            request_owner varchar(191) DEFAULT NULL,
+            request_action varchar(191) DEFAULT NULL,
+            exam_id bigint(20) unsigned DEFAULT NULL,
+            attempt_key char(24) DEFAULT NULL,
+            write_result varchar(50) DEFAULT NULL,
+            previous_save_ms int(11) DEFAULT NULL,
+            disconnects int(11) DEFAULT NULL,
+            image_errors int(11) DEFAULT NULL,
+            db_ms decimal(12,2) DEFAULT NULL,
+            logger_ms decimal(12,2) DEFAULT NULL,
+            observed_at bigint(20) unsigned DEFAULT NULL,
             PRIMARY KEY  (id),
+            KEY observed_at (observed_at),
+            KEY capture_id (capture_id),
             KEY created_at (created_at),
             KEY request_type (request_type),
             KEY module (module),
@@ -60,6 +87,11 @@ class Olama_Performance_Monitor_Activator {
 
         dbDelta($logs_sql);
         dbDelta($rules_sql);
+
+        $columns = (array) $wpdb->get_col("SHOW COLUMNS FROM {$logs_table}");
+        if (!array_diff(array('capture_id', 'php_cpu_us', 'request_owner', 'request_action', 'exam_id', 'attempt_key', 'write_result', 'previous_save_ms', 'disconnects', 'image_errors', 'db_ms', 'logger_ms', 'observed_at'), $columns)) {
+            update_option(self::SCHEMA_OPTION, self::SCHEMA_VERSION, true);
+        }
 
         add_option(
             OLAMA_PERF_OPTION_SETTINGS,

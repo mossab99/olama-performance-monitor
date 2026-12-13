@@ -447,3 +447,22 @@
         grid-template-columns: 1fr;
     }
 }
+
+.opm {color:#172c46;font-size:14px;line-height:1.55;max-width:1500px}
+.opm section {background:white;border:1px solid #d9e2ed;border-radius:12px;padding:18px 20px;margin:14px 0;min-width:0}
+.opm h2 {font-size:17px;line-height:1.45;margin:0 0 8px;color:#142d4f}
+.opm .opm-signal {border-inline-start:5px solid #2363ac;background:#eff6ff}
+.opm .attention {border-color:#c45215;background:#fff6ec}
+.opm-tools {margin-top:16px;text-align:end}
+.opm-bar {display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+.opm-bar strong {font-size:17px}
+.opm-metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.opm-metrics section {margin:0;color:#4a617d}
+.opm-metrics b {display:block;font-size:23px;color:#153458;font-variant-numeric:tabular-nums}
+.opm-scroll,.opm pre {overflow:auto;max-height:420px}
+.opm table {width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.opm td,.opm th {text-align:start;padding:10px;border-bottom:1px solid #e5ebf1;overflow-wrap:anywhere;min-width:75px}
+.opm th {background:#f2f6fa;color:#314967;position:sticky;top:0}
+.opm tr:hover {background:#f6faff}
+.opm summary,.olama-perf-panel summary {cursor:pointer;font-weight:600}
+.opm #opm-status {color:#a43712}

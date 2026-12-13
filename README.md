@@ -1,5 +1,7 @@
 # Olama Performance Monitor
 
+See [1.3.0 setup and incident monitoring](OPERATIONS.md) for deployment, exam integration, sampling and host collector configuration.
+
 Production WordPress diagnostics with two independent subsystems: the existing opt-in Performance Monitor and the always-observing OLAMA Security Monitor foundation.
 
 ## Performance Monitor
@@ -7,6 +9,14 @@ Production WordPress diagnostics with two independent subsystems: the existing o
 - Off by default; administrators can run 5, 15, or 30 minute diagnostic windows.
 - Preserves the existing logger, analyzer, classifier, baseline, module rules, and CSV/JSON exports.
 - Open at **Olama Tools > Performance Monitor**.
+
+### PHP CPU by Capture
+
+Start a diagnostic and open **PHP CPU by Capture** in the Technical report tab. This section ranks request owners and actions by total PHP CPU. Select a previous capture while its rows are still retained. Fast requests are included during a capture, so repeated background requests count toward the totals.
+
+CPU measures the worker's user and system time from monitor initialization to shutdown recording. AJAX hooks, matched REST routes, and plugin admin pages are assigned to a callback owner when one can be identified. Totals include shared WordPress work during the request. Unresolved requests and shared WP-Cron runs appear as unattributed. MySQL CPU is outside this measurement.
+
+CSV and JSON rows include `capture_id`, `php_cpu_us` (microseconds), `request_owner`, and `request_action`. Pre-upgrade rows remain available and have no CPU measurement. Captures use the existing log retention setting.
 
 ## OLAMA Security Monitor 1.1.0
 

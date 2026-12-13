@@ -1,0 +1,192 @@
+<?php
+defined('ABSPATH') || exit;
+
+class Olama_Operations {
+    const OPTIONS = ['record','pressure','history','incidents','mail','protect','versions','changes','last_mail','cursor'];
+    const JOB = 'olama_ops_tick';
+
+    public static function boot() {
+        add_filter('cron_schedules', function ($s) {
+            $s['olama_minute'] = ['interval'=>60, 'display'=>'Olama monitoring minute'];
+            return $s;
+        });
+        add_action('admin_init', [__CLASS__, 'install']);
+        add_action(self::JOB, [__CLASS__, 'tick']);
+        add_filter('pre_get_ready_cron_jobs', [__CLASS__, 'protect']);
+        register_deactivation_hook(OLAMA_PERF_FILE, [__CLASS__, 'disable']);
+    }
+
+    public static function install() {
+        if (wp_doing_ajax() || !current_user_can('olama_access_tools')) return;
+        if (!in_array($_GET['page'] ?? '', ['olama-tools','olama-performance-monitor'],true) && wp_next_scheduled(self::JOB)) return;
+        if (Olama_Performance_Monitor_Activator::maybe_upgrade() && !wp_next_scheduled(self::JOB)) {
+            wp_schedule_event(time()+60, 'olama_minute', self::JOB);
+        }
+        $versions = [];
+        foreach (get_option('active_plugins', []) as $plugin) {
+            if (strpos($plugin, 'olama-') !== 0 || !is_file(WP_PLUGIN_DIR.'/'.$plugin)) continue;
+            $versions[$plugin] = get_file_data(WP_PLUGIN_DIR.'/'.$plugin, ['version'=>'Version'])['version'];
+        }
+        $old = get_option('olama_ops_versions', []);
+        if ($old != $versions) {
+            $changes = get_option('olama_ops_changes', []);
+            foreach (array_unique(array_merge(array_keys($old),array_keys($versions))) as $key) {
+                if ($old && ($old[$key] ?? '') !== ($versions[$key] ?? '')) {
+                    array_unshift($changes, [time(),dirname($key),$old[$key] ?? 'inactive',$versions[$key] ?? 'inactive']);
+                }
+            }
+            update_option('olama_ops_changes',array_slice($changes,0,30),false);
+            update_option('olama_ops_versions',$versions,false);
+        }
+    }
+
+    public static function disable() {
+        wp_clear_scheduled_hook(self::JOB);
+        delete_option('olama_ops_protect');
+    }
+
+    public static function deferred() {
+        // Only site-approved, nonessential jobs may be delayed.
+        return array_diff((array) apply_filters('olama_ops_deferrable_hooks', []), [self::JOB]);
+    }
+
+    public static function protect($pre) {
+        if ($pre !== null || get_option('olama_ops_protect',0) <= time()) return $pre;
+        $defer = self::deferred();
+        if (!$defer) return null;
+        $ready = [];
+        foreach (_get_cron_array() as $stamp=>$jobs) {
+            if ($stamp > microtime(true)) break;
+            $jobs = array_diff_key($jobs,array_flip($defer));
+            if ($jobs) $ready[$stamp] = $jobs;
+        }
+        return $ready;
+    }
+
+    public static function host() {
+        if (!defined('OLAMA_METRICS_FILE') || !is_readable(OLAMA_METRICS_FILE)) return [];
+        $data = json_decode((string) @file_get_contents(OLAMA_METRICS_FILE,false,null,0,1048576),true);
+        if (!is_array($data) || abs(time()-(int)($data['time'] ?? 0)) > 90) return [];
+        $out = [];
+        foreach (['time','cpu','ram','disk','workers','total','queue'] as $key) {
+            if (isset($data[$key]) && is_numeric($data[$key])) $out[$key] = (float)$data[$key];
+        }
+        $out['peak_cpu']=$out['cpu'] ?? null;
+        $out['peak_ram']=$out['ram'] ?? null;
+        $out['peak_queue']=$out['queue'] ?? null;
+        foreach ((array)($data['history'] ?? []) as $point) {
+            if (abs(time()-(int)($point['time'] ?? 0))>60) continue;
+            foreach (['cpu','ram','queue'] as $metric) {
+                if (is_numeric($point[$metric] ?? null)) {
+                    $out['peak_'.$metric]=max($out['peak_'.$metric],(float)$point[$metric]);
+                }
+            }
+        }
+        return $out;
+    }
+
+    public static function snapshot($from,$to) {
+        global $wpdb;
+        $table = $wpdb->prefix.'olama_performance_logs';
+        $where = $wpdb->prepare('observed_at >= %d AND observed_at < %d',$from,$to);
+        $row = $wpdb->get_row("SELECT COUNT(*) n, ROUND(AVG(elapsed_ms)) latency,
+            MAX(elapsed_ms) worst, MAX(peak_mb) peak, ROUND(AVG(db_ms),1) db,
+            ROUND(AVG(logger_ms),2) overhead, SUM(http_status=404) missing,
+            SUM(http_status>=500) errors, SUM(write_result IS NOT NULL AND write_result!='ok') failed,
+            SUM(capture_id IS NULL) sampled, COUNT(DISTINCT attempt_key) attempts,
+            ROUND(AVG(IF(action_name='olama_exam_autosave',elapsed_ms,NULL))) save_ms,
+            ROUND(AVG(IF(action_name='olama_exam_autosave',query_count,NULL))) save_queries
+            FROM $table WHERE $where",ARRAY_A);
+        if (!$row) return [];
+        $row['from']=$from;
+        $row['time']=$to;
+        $row['host']=self::host();
+        $previous=$wpdb->suppress_errors(true);
+        $row['mysql']=$wpdb->get_results("SHOW GLOBAL STATUS WHERE Variable_name IN ('Threads_connected','Threads_running','Innodb_row_lock_current_waits')",ARRAY_A);
+        $wpdb->suppress_errors($previous);
+        $row['top']=$wpdb->get_results("SELECT COALESCE(NULLIF(action_name,''),request_type) activity,
+            COUNT(*) n, ROUND(SUM(php_cpu_us)/1000,1) cpu_ms, ROUND(AVG(elapsed_ms)) latency,
+            ROUND(AVG(query_count)) queries FROM $table WHERE $where
+            GROUP BY activity ORDER BY cpu_ms DESC,n DESC LIMIT 8",ARRAY_A);
+        $row['exams']=$wpdb->get_results("SELECT exam_id,COUNT(DISTINCT attempt_key) attempts,
+            SUM(action_name='olama_exam_autosave' AND write_result='ok') saves,
+            SUM(action_name='olama_exam_submit' AND write_result='ok') submissions,
+            SUM(write_result!='ok') failed, ROUND(AVG(NULLIF(previous_save_ms,0))) browser_ms,
+            SUM(disconnects) offline,SUM(image_errors) images
+            FROM $table WHERE $where AND exam_id IS NOT NULL GROUP BY exam_id
+            ORDER BY failed DESC, attempts DESC LIMIT 25",ARRAY_A);
+        $row['reasons']=self::reasons($row);
+        return $row;
+    }
+
+    public static function reasons($r) {
+        $h=$r['host'];
+        $settings=Olama_Performance_Monitor_Logger::get_settings();
+        $issues=[];
+        if (($h['peak_cpu'] ?? 0)>=90) $issues[]='Host CPU reached 90% in the past minute';
+        if (($h['peak_ram'] ?? 0)>=90) $issues[]='Host RAM reached 90% in the past minute';
+        if (($h['peak_queue'] ?? 0)>0) $issues[]='PHP requests queued';
+        foreach (($r['mysql'] ?? []) as $stat) {
+            if (strtolower($stat['Variable_name'])==='innodb_row_lock_current_waits' && (int)$stat['Value']>0) {
+                $issues[]='InnoDB row lock waits observed';
+            }
+        }
+        if ($r['failed']) $issues[]=$r['failed'].' unsuccessful exam operations';
+        if ($r['errors']) $issues[]=$r['errors'].' HTTP server errors';
+        if ($r['missing']>=20) $issues[]=$r['missing'].' HTTP 404 responses';
+        if ($r['worst'] >= $settings['critical_duration_ms']) $issues[]='Critical request duration';
+        if ($r['peak'] >= $settings['memory_warning_mb']) $issues[]='PHP memory threshold reached';
+        if ($r['n']>=5 && $r['latency'] >= $settings['slow_threshold_ms']) $issues[]='High average response time';
+        return $issues;
+    }
+
+    public static function tick() {
+        if ((int)get_option(Olama_Performance_Monitor_Activator::SCHEMA_OPTION) !== Olama_Performance_Monitor_Activator::SCHEMA_VERSION) return;
+        $now=time();
+        $from=max($now-600,(int)get_option('olama_ops_cursor',$now-60));
+        if ($from >= $now) return;
+        $records=get_option('olama_ops_incidents',[]);
+        $open=$records && empty($records[0]['end']);
+        $state=Olama_Performance_Monitor_Logger::get_state();
+        $last_end=$state['stopped_at'] ?: $state['expires_at'];
+        if (!$open && !get_option('olama_ops_record') && !Olama_Performance_Monitor_Logger::is_currently_enabled() && $last_end<$from) {
+            Olama_Performance_Monitor_Logger::enforce_retention();
+            return;
+        }
+        $r=self::snapshot($from,$now);
+        if (!$r) return;
+        update_option('olama_ops_cursor',$now,false);
+        Olama_Performance_Monitor_Logger::enforce_retention();
+        if (!$r['n'] && !get_option('olama_ops_record') && !Olama_Performance_Monitor_Logger::is_currently_enabled() && !$open) return;
+        $history=get_option('olama_ops_history',[]);
+        $event='';
+        if ($r['reasons']) {
+            update_option('olama_ops_pressure',$now+120,true);
+            if (!$open) {
+                $event='Detected';
+                array_unshift($records,['start'=>$from,'end'=>null,'before'=>array_slice($history,-10),
+                    'versions'=>get_option('olama_ops_versions',[]),'first'=>$r]);
+            }
+            $records[0]['last']=$r;
+            $records[0]['quiet']=0;
+        } elseif ($open && $r['n']) {
+            // A recovery needs new measurements for the resources that triggered it.
+            if ($records[0]['last']['host'] && !$r['host']) return;
+            $records[0]['quiet']++;
+            if ($records[0]['quiet']>=2) {
+                $records[0]['end']=$now;
+                $records[0]['after']=$r;
+                $event='Recovered';
+            }
+        }
+        if ($open || $event) update_option('olama_ops_incidents',array_slice($records,0,20),false);
+        $history[]=$r;
+        update_option('olama_ops_history',array_slice($history,-60),false);
+        if ($event && get_option('olama_ops_mail') && ($event==='Recovered' || $now-get_option('olama_ops_last_mail',0)>=900)) {
+            if (wp_mail(get_option('admin_email'),'Olama monitor · '.$event,
+                implode("\n",$r['reasons'])."\n".admin_url('admin.php?page=olama-performance-monitor&tab=incidents'))) {
+                update_option('olama_ops_last_mail',$now,false);
+            }
+        }
+    }
+}

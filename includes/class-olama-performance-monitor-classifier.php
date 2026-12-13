@@ -228,6 +228,33 @@ class Olama_Performance_Monitor_Classifier {
         return '';
     }
 
+    public function hook_owner($hook) {
+        global $wp_filter;
+
+        if (!did_action($hook) || !isset($wp_filter[$hook]) || !($wp_filter[$hook] instanceof WP_Hook)) {
+            return '';
+        }
+
+        $owners = array();
+        foreach ($wp_filter[$hook]->callbacks as $priority_callbacks) {
+            foreach ($priority_callbacks as $callback_data) {
+                $owners[] = $this->callback_owner($callback_data['function']);
+            }
+        }
+        $owners = array_unique($owners);
+        return count($owners) === 1 ? reset($owners) : '';
+    }
+
+    public function callback_owner($callback) {
+        $file = $this->reflection_file($callback);
+        if (!$file) {
+            return '';
+        }
+
+        $owner = $this->classify_file_owner($file);
+        return 'Unknown' === $owner['module'] ? '' : mb_substr($owner['module'], 0, 191);
+    }
+
     private function reflection_file($callback) {
         try {
             if (is_string($callback) && function_exists($callback)) {
@@ -242,6 +269,16 @@ class Olama_Performance_Monitor_Classifier {
 
             if ($callback instanceof Closure) {
                 $reflection = new ReflectionFunction($callback);
+                return $reflection->getFileName();
+            }
+
+            if (is_string($callback) && false !== strpos($callback, '::')) {
+                $reflection = new ReflectionMethod($callback);
+                return $reflection->getFileName();
+            }
+
+            if (is_object($callback) && is_callable($callback)) {
+                $reflection = new ReflectionMethod($callback, '__invoke');
                 return $reflection->getFileName();
             }
         } catch (ReflectionException $e) {

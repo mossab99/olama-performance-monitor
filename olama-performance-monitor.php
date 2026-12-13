@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Olama Performance Monitor
  * Description: Controlled performance diagnostics and always-observing security integrity monitoring for WordPress.
- * Version: 1.1.2
+ * Version: 1.3.0
  * Author: Olama
  * Text Domain: olama-performance-monitor
  */
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('OLAMA_PERF_VERSION', '1.1.2');
+define('OLAMA_PERF_VERSION', '1.3.0');
 define('OLAMA_PERF_FILE', __FILE__);
 define('OLAMA_PERF_DIR', plugin_dir_path(__FILE__));
 define('OLAMA_PERF_URL', plugin_dir_url(__FILE__));
@@ -26,6 +26,10 @@ require_once OLAMA_PERF_DIR . 'includes/class-olama-performance-monitor-analyzer
 require_once OLAMA_PERF_DIR . 'includes/class-olama-performance-monitor-exporter.php';
 require_once OLAMA_PERF_DIR . 'includes/class-olama-performance-monitor-admin.php';
 require_once OLAMA_PERF_DIR . 'includes/security/class-olama-security-bootstrap.php';
+
+require_once OLAMA_PERF_DIR . 'includes/operations.php';
+require_once OLAMA_PERF_DIR . 'includes/overview.php';
+Olama_Operations::boot();
 
 register_activation_hook(__FILE__, array('Olama_Performance_Monitor_Activator', 'activate'));
 
@@ -69,8 +73,14 @@ function olama_performance_monitor_uninstall() {
     global $wpdb;
     $wpdb->query("DROP TABLE IF EXISTS `{$wpdb->prefix}olama_performance_logs`");
     $wpdb->query("DROP TABLE IF EXISTS `{$wpdb->prefix}olama_performance_module_rules`");
+    Olama_Operations::disable();
+    foreach (Olama_Operations::OPTIONS as $key) {
+        delete_option('olama_ops_' . $key);
+    }
+    delete_option(Olama_Performance_Monitor_Activator::SCHEMA_OPTION);
     delete_option(OLAMA_PERF_OPTION_SETTINGS);
     delete_option(OLAMA_PERF_OPTION_STATE);
+    delete_option(Olama_Performance_Monitor_Activator::SCHEMA_OPTION);
     if (class_exists('Olama_Security_Installer')) {
         Olama_Security_Installer::uninstall();
     } else {
