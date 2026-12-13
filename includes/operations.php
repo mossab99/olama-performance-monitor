@@ -94,15 +94,26 @@ class Olama_Operations {
             ROUND(AVG(logger_ms),2) overhead, SUM(http_status=404) missing,
             SUM(http_status>=500) errors, SUM(write_result IS NOT NULL AND write_result!='ok') failed,
             SUM(capture_id IS NULL) sampled, COUNT(DISTINCT attempt_key) attempts,
+            COUNT(IF(action_name='olama_exam_autosave',elapsed_ms,NULL)) save_count,
             ROUND(AVG(IF(action_name='olama_exam_autosave',elapsed_ms,NULL))) save_ms,
             ROUND(AVG(IF(action_name='olama_exam_autosave',query_count,NULL))) save_queries
             FROM $table WHERE $where",ARRAY_A);
         if (!$row) return [];
+        // Nearest rank. Fetch only two values even in a large capture.
+        $count=(int)$row['save_count'];
+        if ($count) {
+            foreach ([95,99] as $pct) {
+                $offset=(int)ceil($count*$pct/100)-1;
+                $row['save_p'.$pct]=$wpdb->get_var("SELECT elapsed_ms FROM $table WHERE $where
+                    AND action_name='olama_exam_autosave' AND elapsed_ms IS NOT NULL
+                    ORDER BY elapsed_ms LIMIT $offset,1");
+            }
+        }
         $row['from']=$from;
         $row['time']=$to;
         $row['host']=self::host();
         $previous=$wpdb->suppress_errors(true);
-        $row['mysql']=$wpdb->get_results("SHOW GLOBAL STATUS WHERE Variable_name IN ('Threads_connected','Threads_running','Innodb_row_lock_current_waits')",ARRAY_A);
+        $row['mysql']=$wpdb->get_results("SHOW GLOBAL STATUS WHERE Variable_name IN ('Threads_connected','Threads_running','Innodb_row_lock_current_waits','Innodb_deadlocks','Innodb_row_lock_waits','Innodb_row_lock_time','Uptime')",ARRAY_A);
         $wpdb->suppress_errors($previous);
         $row['top']=$wpdb->get_results("SELECT COALESCE(NULLIF(action_name,''),request_type) activity,
             COUNT(*) n, ROUND(SUM(php_cpu_us)/1000,1) cpu_ms, ROUND(AVG(elapsed_ms)) latency,
@@ -159,6 +170,19 @@ class Olama_Operations {
         Olama_Performance_Monitor_Logger::enforce_retention();
         if (!$r['n'] && !get_option('olama_ops_record') && !Olama_Performance_Monitor_Logger::is_currently_enabled() && !$open) return;
         $history=get_option('olama_ops_history',[]);
+        $prev=end($history);
+        if ($prev && $prev['time']==$from) {
+            $a=array_column($prev['mysql'] ?? [],'Value','Variable_name');
+            $b=array_column($r['mysql'] ?? [],'Value','Variable_name');
+            if (isset($a['Uptime'],$b['Uptime']) && $b['Uptime'] >= $a['Uptime']) {
+                foreach (['Innodb_deadlocks'=>'deadlocks','Innodb_row_lock_waits'=>'lock_waits','Innodb_row_lock_time'=>'lock_ms'] as $counter=>$key) {
+                    if (isset($a[$counter],$b[$counter]) && $b[$counter] >= $a[$counter]) {
+                        $r[$key]=(int)$b[$counter]-(int)$a[$counter];
+                    }
+                }
+                if (!empty($r['deadlocks'])) $r['reasons'][]='Database server recorded InnoDB deadlocks';
+            }
+        }
         $event='';
         if ($r['reasons']) {
             update_option('olama_ops_pressure',$now+120,true);

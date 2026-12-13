@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Olama Performance Monitor
  * Description: Controlled performance diagnostics and always-observing security integrity monitoring for WordPress.
- * Version: 1.3.0
+ * Version: 1.3.1
  * Author: Olama
  * Text Domain: olama-performance-monitor
  */
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('OLAMA_PERF_VERSION', '1.3.0');
+define('OLAMA_PERF_VERSION', '1.3.1');
 define('OLAMA_PERF_FILE', __FILE__);
 define('OLAMA_PERF_DIR', plugin_dir_path(__FILE__));
 define('OLAMA_PERF_URL', plugin_dir_url(__FILE__));

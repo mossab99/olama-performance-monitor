@@ -49,8 +49,8 @@ require '../olama-exam-engine/includes/class-exam-engine.php';
 class Olama_Exam_Manager {static function get_exam($id){return (object)['duration_minutes'=>10];} static function is_direct($e){return false;}}
 class Olama_Exam_Grader {static function grade($id){return ['graded'=>true];}}
 function olama_exam_translate($s){return $s;}
-$wpdb->query("CREATE TEMPORARY TABLE wp_olama_exam_attempts(id INT PRIMARY KEY,exam_id INT,submitted_at datetime NULL,submit_type varchar(30),exam_type varchar(20),started_at datetime, answers_json text)");
-$wpdb->query("INSERT INTO wp_olama_exam_attempts VALUES(1,2,NULL,'','normal',NOW(),'{}')");
+$wpdb->query("CREATE TEMPORARY TABLE wp_olama_exam_attempts(id INT PRIMARY KEY,exam_id INT,submitted_at datetime NULL,submit_type varchar(30),exam_type varchar(20),started_at datetime, answers_json text, save_token varchar(32), grade_due datetime NULL)");
+$wpdb->query("INSERT INTO wp_olama_exam_attempts VALUES(1,2,NULL,'','normal',NOW(),'{}','',NULL)");
 verify(Olama_Exam_Engine::autosave(1,'{}')===['saved'=>true],'unchanged autosave');
 verify(Olama_Exam_Engine::autosave(1,'[1]')===['saved'=>true],'changed autosave');
 verify(is_wp_error(Olama_Exam_Engine::submit(1,'broken')),'malformed final rejected');
@@ -72,6 +72,7 @@ do_action('olama_exam_write_result','autosave',22,1,'save_failed');
 $logger->capture();
 $logger::stop();
 $r=Olama_Operations::snapshot(time()-30,time()+1);
+verify($r['save_count']==1 && $r['save_p95']==$r['save_p99'] && $r['save_p95']!==null,'save percentiles');
 verify($r['failed'] && $r['exams'][0]['browser_ms']==752 && $r['attempts']==1,'write event');
 update_option('olama_ops_cursor',time()-30);
 sleep(1);

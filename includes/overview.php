@@ -179,6 +179,7 @@ class Olama_Overview {
         }
         $history=get_option('olama_ops_history',[]);
         echo '<section><h2>Recent monitoring windows</h2>';
+        echo '<p>Save times cover retained requests. Lock counters cover the entire database server. Missing measurements appear as —.</p>';
         $recent=end($history);
         $baseline=[];
         foreach ($history as $v) {
@@ -193,9 +194,9 @@ class Olama_Overview {
         }
         $rows=[];
         foreach (array_reverse(array_slice($history,-12)) as $v) {
-            $rows[]=[wp_date('H:i:s',$v['time']),$v['n'],$v['attempts'],$v['save_ms'],$v['save_queries'],$v['failed'],$v['host']['cpu'] ?? null,$v['host']['ram'] ?? null];
+            $rows[]=[wp_date('H:i:s',$v['time']),$v['n'],$v['attempts'],$v['save_count'] ?? null,$v['save_ms'],$v['save_p95'] ?? null,$v['save_p99'] ?? null,$v['save_queries'],$v['failed'],$v['deadlocks'] ?? null,$v['lock_waits'] ?? null,$v['lock_ms'] ?? null,$v['host']['cpu'] ?? null,$v['host']['ram'] ?? null];
         }
-        self::table(['End','Rows','Attempts','Mean save ms','Queries / save','Write errors','CPU %','RAM %'],$rows);
+        self::table(['End','Rows','Attempts','Saves','Mean save ms','P95 ms','P99 ms','Queries / save','Write errors','DB deadlocks','DB waits','DB wait ms','CPU %','RAM %'],$rows);
         echo '</section>';
     }
 }
