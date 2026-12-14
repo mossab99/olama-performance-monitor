@@ -14,7 +14,7 @@ class Olama_Overview {
             header('Content-Type: application/json');
             header('Content-Disposition: attachment; filename=olama-incidents.json');
             echo wp_json_encode(['incidents'=>get_option('olama_ops_incidents',[]),
-                'timeline'=>get_option('olama_ops_history',[]),'changes'=>get_option('olama_ops_changes',[])],JSON_PRETTY_PRINT);
+                'trends'=>get_option('olama_ops_trends',[]),'cloudflare'=>Olama_Cloudflare::data(),'timeline'=>get_option('olama_ops_history',[]),'changes'=>get_option('olama_ops_changes',[])],JSON_PRETTY_PRINT);
             exit;
         });
     }
@@ -24,7 +24,7 @@ class Olama_Overview {
         check_ajax_referer('olama_ops');
     }
 
-    private static function form($action) {
+    public static function form($action) {
         echo '<form method="post">';
         wp_nonce_field('olama_perf_action');
         echo '<input type="hidden" name="olama_perf_action" value="'.esc_attr($action).'">';
@@ -34,7 +34,8 @@ class Olama_Overview {
         if (!current_user_can('manage_options')) return;
         echo '<section class="olama-perf-panel"><h2>Background monitoring</h2>';
         self::form('ops');
-        foreach (['record'=>'Record exam outcomes, HTTP 5xx and a 10% sample of other requests outside captures (1% during pressure)',
+        Olama_Diagnostics::fields();
+        foreach (['record'=>'Record exam requests, login and XML-RPC paths, 404s, HTTP 5xx and sampled traffic outside captures',
                   'mail'=>'Email the WordPress administrator on incident detection and recovery'] as $key=>$label) {
             echo '<p><label><input type="checkbox" name="'.$key.'" '.checked(1,get_option('olama_ops_'.$key),false).'> '.esc_html($label).'</label></p>';
         }
@@ -59,8 +60,30 @@ class Olama_Overview {
             if (!$list) echo '<p>No incidents recorded. Detection runs on WP-Cron during monitoring.</p>';
             foreach ($list as $i) {
                 echo '<section><h2>'.esc_html(wp_date('M j, H:i',$i['start']).' – '.($i['end']?wp_date('M j, H:i',$i['end']):'Recovery unconfirmed')).'</h2>';
-                echo '<p>'.esc_html(implode(' · ',$i['last']['reasons'])).'</p>';
+                echo '<p>'.esc_html(implode(' · ',array_unique(array_merge($i['first']['reasons'] ?? [],$i['last']['reasons'])))).'</p>';
+                if (!empty($i['signals'])) {
+                    $signals=$i['signals'];
+                    $save=$signals['slow'] ?? $signals['extreme'] ?? null;
+                    $near=[];
+                    foreach (['probe'=>'possible scanning','missing'=>'404 burst','rpc'=>'XML-RPC traffic','login'=>'login traffic','sql_delay'=>'SQL delays','burst'=>'request burst'] as $k=>$label) {
+                        if ($save && isset($signals[$k]) && abs($signals[$k]['first']-$save['first'])<=30) $near[]=$label;
+                    }
+                    if ($near) echo '<p><strong>Within 30 seconds of exam delays</strong> · '.esc_html(implode(', ',$near)).'. Timing alone cannot establish cause.</p>';
+                }
                 self::table(['Activity','Rows','PHP CPU ms','Mean ms','Queries / request'],$i['last']['top']);
+                if (!empty($i['signals'])) {
+                    $signals=[];
+                    foreach ($i['signals'] as $key=>$hit) $signals[]=[$key,wp_date('H:i:s',$hit['first']),$hit['count'],$hit['seconds'],$hit['source'] ?? null];
+                    self::table(['Signal','First crossing','Count','Window s','Source'],$signals);
+                }
+                if (!empty($i['context'])) {
+                    echo '<details><summary>Second-by-second context · retained observations within 60 s of onset</summary>';
+                    $rows=$i['context'];
+                    foreach ($rows as &$second) $second['t']=wp_date('H:i:s',$second['t']);
+                    unset($second);
+                    self::table(['Time','Rows','404','Probes','Auth paths','Saves','Worst save ms','Queries','PHP CPU ms','Max SQL ms'],$rows);
+                    echo '</details>';
+                }
                 echo '<details><summary>Evidence and preceding windows</summary><pre>'.esc_html(wp_json_encode($i,JSON_PRETTY_PRINT)).'</pre></details></section>';
             }
             global $wpdb;
@@ -90,7 +113,7 @@ class Olama_Overview {
         echo '</div></div>';
     }
 
-    private static function table($labels,$rows) {
+    public static function table($labels,$rows) {
         if (!$rows) {
             echo '<p>No observations in this window.</p>';
             return;
@@ -134,6 +157,7 @@ class Olama_Overview {
         if ($r['missing']>=20) echo '<p>Review missing URLs alongside exam delays. HTTP 404 responses alone do not establish a cause.</p>';
         echo '</section>';
         if ($exams) {
+            Olama_Insights::exams($r);
             echo '<section><h2>Exam writes · last five minutes</h2>';
             self::table(['Exam ID','Attempts','Saves','Submissions','Errors','Prior save round trip (ms)','Offline events','Image errors'],$r['exams']);
             echo '<p>Attempts count distinct attempts with a write result. Browser events arrive with the next write. Requires the updated exam engine.</p></section>';

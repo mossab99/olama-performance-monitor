@@ -2,7 +2,7 @@
 defined('ABSPATH') || exit;
 
 class Olama_Operations {
-    const OPTIONS = ['record','pressure','history','incidents','mail','protect','versions','changes','last_mail','cursor'];
+    const OPTIONS = ['record','pressure','history','incidents','mail','protect','versions','changes','last_mail','cursor','limits','trends'];
     const JOB = 'olama_ops_tick';
 
     public static function boot() {
@@ -11,6 +11,7 @@ class Olama_Operations {
             return $s;
         });
         add_action('admin_init', [__CLASS__, 'install']);
+        add_action('olama_ops_urgent',[__CLASS__,'tick']);
         add_action(self::JOB, [__CLASS__, 'tick']);
         add_filter('pre_get_ready_cron_jobs', [__CLASS__, 'protect']);
         register_deactivation_hook(OLAMA_PERF_FILE, [__CLASS__, 'disable']);
@@ -18,7 +19,8 @@ class Olama_Operations {
 
     public static function install() {
         if (wp_doing_ajax() || !current_user_can('olama_access_tools')) return;
-        if (!in_array($_GET['page'] ?? '', ['olama-tools','olama-performance-monitor'],true) && wp_next_scheduled(self::JOB)) return;
+        if (!in_array($_GET['page'] ?? '', ['olama-tools','olama-performance-monitor'],true) && wp_next_scheduled(self::JOB)
+            && (int)get_option(Olama_Performance_Monitor_Activator::SCHEMA_OPTION)===Olama_Performance_Monitor_Activator::SCHEMA_VERSION) return;
         if (Olama_Performance_Monitor_Activator::maybe_upgrade() && !wp_next_scheduled(self::JOB)) {
             wp_schedule_event(time()+60, 'olama_minute', self::JOB);
         }
@@ -42,12 +44,13 @@ class Olama_Operations {
 
     public static function disable() {
         wp_clear_scheduled_hook(self::JOB);
+        wp_clear_scheduled_hook('olama_ops_urgent');
         delete_option('olama_ops_protect');
     }
 
     public static function deferred() {
         // Only site-approved, nonessential jobs may be delayed.
-        return array_diff((array) apply_filters('olama_ops_deferrable_hooks', []), [self::JOB]);
+        return array_diff((array) apply_filters('olama_ops_deferrable_hooks', []), [self::JOB,'olama_ops_urgent']);
     }
 
     public static function protect($pre) {
@@ -63,19 +66,32 @@ class Olama_Operations {
         return $ready;
     }
 
+    public static function host_path() {
+        return defined('OLAMA_METRICS_FILE') ? OLAMA_METRICS_FILE : '/var/lib/olama/'.sanitize_file_name(wp_parse_url(home_url(),PHP_URL_HOST)).'/host.json';
+    }
+
     public static function host() {
-        if (!defined('OLAMA_METRICS_FILE') || !is_readable(OLAMA_METRICS_FILE)) return [];
-        $data = json_decode((string) @file_get_contents(OLAMA_METRICS_FILE,false,null,0,1048576),true);
+        $path=self::host_path();
+        if (!@is_readable($path)) return [];
+        $data = json_decode((string) @file_get_contents($path,false,null,0,1048576),true);
         if (!is_array($data) || abs(time()-(int)($data['time'] ?? 0)) > 90) return [];
         $out = [];
-        foreach (['time','cpu','ram','disk','workers','total','queue'] as $key) {
+        foreach (['time','cpu','ram','disk','workers','total','queue','steal','iowait','swap','swap_in','swap_out','load'] as $key) {
             if (isset($data[$key]) && is_numeric($data[$key])) $out[$key] = (float)$data[$key];
         }
         $out['peak_cpu']=$out['cpu'] ?? null;
         $out['peak_ram']=$out['ram'] ?? null;
         $out['peak_queue']=$out['queue'] ?? null;
+        $since=$last=null;
+        $limit=Olama_Diagnostics::limits()['cpu'];
         foreach ((array)($data['history'] ?? []) as $point) {
             if (abs(time()-(int)($point['time'] ?? 0))>60) continue;
+            $stamp=(int)$point['time'];
+            if (($point['cpu'] ?? -1)>=$limit) {
+                if (!$since || $stamp-$last>6) $since=$stamp;
+                if ($stamp-$since>=15) $out['cpu_pressure']=1;
+                $last=$stamp;
+            } else $since=null;
             foreach (['cpu','ram','queue'] as $metric) {
                 if (is_numeric($point[$metric] ?? null)) {
                     $out['peak_'.$metric]=max($out['peak_'.$metric],(float)$point[$metric]);
@@ -102,7 +118,7 @@ class Olama_Operations {
         // Nearest rank. Fetch only two values even in a large capture.
         $count=(int)$row['save_count'];
         if ($count) {
-            foreach ([95,99] as $pct) {
+            foreach ([50,95,99] as $pct) {
                 $offset=(int)ceil($count*$pct/100)-1;
                 $row['save_p'.$pct]=$wpdb->get_var("SELECT elapsed_ms FROM $table WHERE $where
                     AND action_name='olama_exam_autosave' AND elapsed_ms IS NOT NULL
@@ -126,6 +142,7 @@ class Olama_Operations {
             SUM(disconnects) offline,SUM(image_errors) images
             FROM $table WHERE $where AND exam_id IS NOT NULL GROUP BY exam_id
             ORDER BY failed DESC, attempts DESC LIMIT 25",ARRAY_A);
+        $row['signals']=Olama_Diagnostics::detect($from,$to);
         $row['reasons']=self::reasons($row);
         return $row;
     }
@@ -134,8 +151,15 @@ class Olama_Operations {
         $h=$r['host'];
         $settings=Olama_Performance_Monitor_Logger::get_settings();
         $issues=[];
-        if (($h['peak_cpu'] ?? 0)>=90) $issues[]='Host CPU reached 90% in the past minute';
-        if (($h['peak_ram'] ?? 0)>=90) $issues[]='Host RAM reached 90% in the past minute';
+        if (!empty($h['cpu_pressure'])) $issues[]='Elevated host CPU across 15 seconds';
+        if (($h['peak_ram'] ?? 0)>=Olama_Diagnostics::limits()['ram']) $issues[]='High host memory usage';
+        $names=['burst'=>'Request burst','missing'=>'HTTP 404 burst','probe'=>'Possible automated scan',
+            'login'=>'Repeated logins','rpc'=>'Repeated XML-RPC','slow'=>'Slow autosaves','extreme'=>'Extreme exam latency',
+            'sql_delay'=>'High SQL duration','failed'=>'Failed writes'];
+        foreach ($r['signals'] as $type=>$hit) $issues[]=$names[$type].' · '.$hit['count'].' in '.$hit['seconds'].'s';
+        if ((isset($r['signals']['slow']) || isset($r['signals']['extreme'])) && array_intersect_key($r['signals'],array_flip(['missing','probe','burst','login','rpc','sql_delay']))) {
+            $issues[]='Exam delays and other signals in this interval. Review timing before attributing cause.';
+        }
         if (($h['peak_queue'] ?? 0)>0) $issues[]='PHP requests queued';
         foreach (($r['mysql'] ?? []) as $stat) {
             if (strtolower($stat['Variable_name'])==='innodb_row_lock_current_waits' && (int)$stat['Value']>0) {
@@ -144,7 +168,6 @@ class Olama_Operations {
         }
         if ($r['failed']) $issues[]=$r['failed'].' unsuccessful exam operations';
         if ($r['errors']) $issues[]=$r['errors'].' HTTP server errors';
-        if ($r['missing']>=20) $issues[]=$r['missing'].' HTTP 404 responses';
         if ($r['worst'] >= $settings['critical_duration_ms']) $issues[]='Critical request duration';
         if ($r['peak'] >= $settings['memory_warning_mb']) $issues[]='PHP memory threshold reached';
         if ($r['n']>=5 && $r['latency'] >= $settings['slow_threshold_ms']) $issues[]='High average response time';
@@ -167,7 +190,6 @@ class Olama_Operations {
         $r=self::snapshot($from,$now);
         if (!$r) return;
         update_option('olama_ops_cursor',$now,false);
-        Olama_Performance_Monitor_Logger::enforce_retention();
         if (!$r['n'] && !get_option('olama_ops_record') && !Olama_Performance_Monitor_Logger::is_currently_enabled() && !$open) return;
         $history=get_option('olama_ops_history',[]);
         $prev=end($history);
@@ -183,19 +205,36 @@ class Olama_Operations {
                 if (!empty($r['deadlocks'])) $r['reasons'][]='Database server recorded InnoDB deadlocks';
             }
         }
+        Olama_Insights::archive($r);
         $event='';
+        if ($open && isset($records[0]['anchor']) && empty($records[0]['context_done'])) {
+            $anchor=$records[0]['anchor'];
+            $timeline=array_column($records[0]['context'] ?? [],null,'t');
+            $timeline=array_replace($timeline,array_column(Olama_Diagnostics::context($anchor),null,'t'));
+            ksort($timeline);
+            $records[0]['context']=array_values($timeline);
+            $records[0]['context_done']=$now>$anchor+60;
+        }
         if ($r['reasons']) {
             update_option('olama_ops_pressure',$now+120,true);
             if (!$open) {
                 $event='Detected';
-                array_unshift($records,['start'=>$from,'end'=>null,'before'=>array_slice($history,-10),
+                $anchor=$r['signals']?min(array_column($r['signals'],'first')):$from;
+                array_unshift($records,['anchor'=>$anchor,'context'=>Olama_Diagnostics::context($anchor),'start'=>$anchor,'end'=>null,'before'=>array_slice($history,-10),
                     'versions'=>get_option('olama_ops_versions',[]),'first'=>$r]);
+            }
+            foreach ($r['signals'] as $key=>$hit) {
+                $old=$records[0]['signals'][$key] ?? null;
+                if (!$old || $old['count']<$hit['count']) {
+                    $hit['first']=$old['first'] ?? $hit['first'];
+                    $records[0]['signals'][$key]=$hit;
+                }
             }
             $records[0]['last']=$r;
             $records[0]['quiet']=0;
         } elseif ($open && $r['n']) {
             // A recovery needs new measurements for the resources that triggered it.
-            if ($records[0]['last']['host'] && !$r['host']) return;
+            if ($records[0]['last']['host'] && !$r['host']) $records[0]['quiet']=-1;
             $records[0]['quiet']++;
             if ($records[0]['quiet']>=2) {
                 $records[0]['end']=$now;
@@ -204,6 +243,7 @@ class Olama_Operations {
             }
         }
         if ($open || $event) update_option('olama_ops_incidents',array_slice($records,0,20),false);
+        Olama_Performance_Monitor_Logger::enforce_retention();
         $history[]=$r;
         update_option('olama_ops_history',array_slice($history,-60),false);
         if ($event && get_option('olama_ops_mail') && ($event==='Recovered' || $now-get_option('olama_ops_last_mail',0)>=900)) {

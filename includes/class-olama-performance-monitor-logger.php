@@ -46,6 +46,7 @@ class Olama_Performance_Monitor_Logger {
             return;
         }
 
+        Olama_Diagnostics::begin();
         add_action('olama_exam_write_result', array($this, 'exam_write'), 10, 4);
         $this->cpu_start = $this->read_cpu_us();
         add_filter('rest_pre_serve_request', array($this, 'record_rest_handler'), PHP_INT_MAX, 3);
@@ -121,8 +122,12 @@ class Olama_Performance_Monitor_Logger {
         $state = self::get_state();
         if ($this->sampled) {
             // Keep write outcomes and errors. Randomly sample other traffic.
-            $rate = get_option('olama_ops_pressure', 0) > time() ? 100 : 10;
-            if (!$this->exam && $this->get_http_status() < 500 && wp_rand(1, $rate) !== 1) {
+            $limits=Olama_Diagnostics::limits();
+            $rate=$limits[get_option('olama_ops_pressure',0)>time()?'pressure':'sample'];
+            $status=$this->get_http_status();
+            $action=$this->get_action_name($this->detect_request_type());
+            $kind=Olama_Diagnostics::category($this->safe_server_value('REQUEST_URI',1000),$action,$status);
+            if (!$this->exam && $kind==='Other' && $status<500 && wp_rand(1,100)>$rate) {
                 return;
             }
         } elseif (empty($state['enabled']) || $state['capture_id'] !== $this->state['capture_id']) {
@@ -146,6 +151,9 @@ class Olama_Performance_Monitor_Logger {
         global $wpdb;
         $db_ms = defined('SAVEQUERIES') && SAVEQUERIES && isset($wpdb->queries)
             ? round(array_sum(array_column($wpdb->queries, 1)) * 1000, 2) : null;
+        $profile=Olama_Diagnostics::profile($db_ms===null?null:$wpdb->queries);
+        $ip=$this->client_ip();
+        $country=$this->trusted_edge()?strtoupper($this->safe_server_value('HTTP_CF_IPCOUNTRY',2)):'';
         $wpdb->insert(
             $wpdb->prefix . 'olama_performance_logs',
             array(
@@ -172,10 +180,18 @@ class Olama_Performance_Monitor_Logger {
                 'request_owner'           => $request_owner,
                 'request_action'          => $request_action,
                 'observed_at'             => time(),
+                'category' => Olama_Diagnostics::category($uri,$action_name,$this->get_http_status()),
+                'country' => preg_match('/^[A-Z]{2}$/D',$country)?$country:null,
+                'source_key' => $ip?substr(wp_hash('traffic:'.$ip),0,16):null,
+                'profile' => $profile,
                 'db_ms'                   => $db_ms,
                 'logger_ms'               => (microtime(true) - $begin) * 1000,
             ) + $this->exam
         );
+        if (isset($this->exam['write_result']) && $this->exam['write_result']!=='ok' && !wp_next_scheduled('olama_ops_urgent')) {
+            // Let the next cron runner collect the failure after this second closes.
+            wp_schedule_single_event(time()+1,'olama_ops_urgent');
+        }
     }
 
     public function record_rest_handler($served, $response, $request) {
@@ -283,16 +299,14 @@ class Olama_Performance_Monitor_Logger {
         return mb_substr($value, 0, $max_length);
     }
 
-    private function client_ip() {
-        foreach (array('HTTP_CF_CONNECTING_IP', 'HTTP_X_FORWARDED_FOR', 'REMOTE_ADDR') as $key) {
-            if (!empty($_SERVER[$key])) {
-                $value = sanitize_text_field(wp_unslash($_SERVER[$key]));
-                $parts = explode(',', $value);
-                return trim($parts[0]);
-            }
-        }
+    private function trusted_edge() {
+        return (bool)apply_filters('olama_trusted_edge',false,$_SERVER['REMOTE_ADDR'] ?? '');
+    }
 
-        return '';
+    private function client_ip() {
+        $ip=$_SERVER['REMOTE_ADDR'] ?? '';
+        if ($this->trusted_edge()) $ip=$_SERVER['HTTP_CF_CONNECTING_IP'] ?? $ip;
+        return filter_var($ip,FILTER_VALIDATE_IP)?$ip:'';
     }
 
     private function mask_ip($ip) {
@@ -303,8 +317,7 @@ class Olama_Performance_Monitor_Logger {
         }
 
         if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
-            $parts = explode(':', $ip);
-            return implode(':', array_slice($parts, 0, 4)) . '::';
+            return inet_ntop(substr(inet_pton($ip),0,8).str_repeat(chr(0),8));
         }
 
         return '';

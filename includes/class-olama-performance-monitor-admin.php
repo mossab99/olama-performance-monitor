@@ -56,7 +56,17 @@ class Olama_Performance_Monitor_Admin {
 
         $action = sanitize_key(wp_unslash($_POST['olama_perf_action']));
 
+        if ('mark' === $action && current_user_can('manage_options')) {
+            $label=mb_substr(sanitize_text_field(wp_unslash($_POST['label'] ?? '')),0,100);
+            if ($label!=='') {
+                $changes=get_option('olama_ops_changes',[]);
+                array_unshift($changes,[time(),$label,'','Manual marker']);
+                update_option('olama_ops_changes',array_slice($changes,0,30),false);
+            }
+            $this->redirect_with_message('settings_saved','compare');
+        }
         if ('ops' === $action && current_user_can('manage_options')) {
+            Olama_Diagnostics::save($_POST);
             foreach (['record','mail'] as $key) {
                 update_option('olama_ops_'.$key, isset($_POST[$key]) ? 1 : 0, true);
             }
@@ -114,7 +124,7 @@ class Olama_Performance_Monitor_Admin {
         }
 
         $tab = isset($_GET['tab']) ? sanitize_key(wp_unslash($_GET['tab'])) : 'overview';
-        if (!in_array($tab, array('overview','exams','incidents','settings','dashboard','rules','unknown'), true)) {
+        if (!in_array($tab, array('overview','exams','incidents','health','traffic','database','compare','cloudflare','settings','dashboard','rules','unknown'), true)) {
             $tab = 'overview';
         }
 
@@ -127,6 +137,8 @@ class Olama_Performance_Monitor_Admin {
             $this->render_settings();
         } elseif (in_array($tab,['overview','exams','incidents'],true)) {
             Olama_Overview::render($tab);
+        } elseif (in_array($tab,['health','traffic','database','compare','cloudflare'],true)) {
+            Olama_Insights::render($tab);
         } elseif ('rules' === $tab) {
             $this->render_rules_tab();
         } elseif ('unknown' === $tab) {
@@ -240,6 +252,8 @@ class Olama_Performance_Monitor_Admin {
     private function render_tabs($active) {
         $tabs = array(
             'overview' => 'Overview',
+            'health'=>'Server health', 'traffic'=>'Traffic', 'database'=>'Database',
+            'compare'=>'Compare', 'cloudflare'=>'Cloudflare',
             'exams' => 'Exam monitor',
             'incidents' => 'Incidents',
             'dashboard' => 'Technical report',

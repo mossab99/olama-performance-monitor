@@ -1,11 +1,11 @@
-# Olama Performance Monitor 1.3.1
+# Olama Performance Monitor 1.6.0
 
 ## Rollout
 
 1. Back up the site and use staging first. Install the monitor ZIP and open Olama Tools → Performance Monitor as an administrator before peak traffic. The first admin visit upgrades the log table and schedules a one-minute WordPress cron job. Confirm the overview opens and the database migration succeeds.
 2. Install the matching Exam Engine 1.3.0 ZIP between exams. Deploy its PHP and JS together, purge cached assets and reopen student sessions. An older server ignores the new final snapshot. Never serve the new JavaScript against older PHP. Roll the pair back together if needed.
 3. Run a short full capture with test accounts. Verify that an idle tab skips saves, then check a changed save, final submission, grading, essay answers, timeout, duplicate click and a disconnected client. Test concurrent students in staging before increasing usage.
-4. Enable background recording and administrator email separately in Settings. Stop capture ends full logging only. Background mode records exam write results, 5xx and about one in ten other requests, reduced to one in a hundred for two minutes after a detected incident. Full captures continue recording all requests except live polling. Compare sampled data cautiously.
+4. Enable background recording and administrator email separately in Settings. Stop capture ends full logging only. Background mode records exam requests, login and XML-RPC paths, 404s, 5xx and about one in ten other requests, reduced to one in a hundred for two minutes after a detected incident. Full captures continue recording all requests except live polling. Compare sampled data cautiously.
 5. Keep WP-Cron running at least once per minute with a reliable external scheduler where available. Cron can be delayed if workers stall. Row retention is a target with up to 5,000 old rows removed per run. Choose enough capacity for the desired window. At 100 requests per second, five minutes can require 30,000 rows.
 
 ## Exam rollout checks
@@ -32,7 +32,7 @@ Add this to wp-config.php before WordPress loads.
 define('OLAMA_METRICS_FILE', '/var/lib/olama/host.json');
 ```
 
-The file holds 360 samples at ten-second intervals. It can be inspected independently during a WordPress outage. Values older than 90 seconds are unavailable on the dashboard. CPU, RAM and disk are as seen from the collector host. For PHP-FPM metrics, optionally specify --fpm-port and --fpm-path pointing to an existing local HTTP status endpoint returning FPM JSON. The denominator is current processes, not max_children. No public endpoint is required.
+The file holds 360 samples at five-second intervals. It can be inspected independently during a WordPress outage. Values older than 90 seconds are unavailable on the dashboard. CPU, RAM and disk are as seen from the collector host. For PHP-FPM metrics, optionally specify --fpm-port and --fpm-path pointing to an existing local HTTP status endpoint returning FPM JSON. The denominator is current processes, not max_children. No public endpoint is required.
 
 ## Interpreting the data
 
@@ -40,7 +40,7 @@ The live view uses five minutes of retained rows. The technical report also incl
 
 An exam attempt is counted only after the integrated engine reports an operation. No student answers are sent to the monitor. Attempt keys are pseudonymous. A submission error can include a grading error after a successful database write. Check attempt status before retrying. Earlier validation failures, browser crashes, failed requests that never reach PHP and outstanding unsaved answers are outside this signal. Browser counters arrive on the next write and can be incomplete. Exam IDs alone may overlap across exam types.
 
-Autosave comparison uses at least three previous quiet windows of roughly one minute with similar attempt counts. Olama version changes are first observed during admin visits. Timing correlation alone cannot identify a cause. MySQL counters describe the database server. SQL duration is read only if SAVEQUERIES is already active. Avoid enabling expensive tracing during exams. Logger preparation time excludes the insert. The independent collector does not capture database failures or send alerts on its own.
+Autosave comparison uses at least three previous quiet windows of roughly one minute with similar attempt counts. Olama version changes are first observed during admin visits. Timing correlation alone cannot identify a cause. MySQL counters describe the database server. SQL profiling is opt-in and respected when SAVEQUERIES is already configured. Explicit false prevents profiling. Avoid enabling expensive tracing during exams. Logger preparation time excludes the insert. The independent collector does not capture database failures or send alerts on its own.
 
 Raw logs can include paths, user IDs, masked network addresses, and browser information during full captures. New logs drop URL query strings. Historical rows may contain student identifiers. Limit access and review exports before sharing. Clearing raw logs leaves incident summaries and history intact.
 
@@ -50,4 +50,4 @@ The protection button appears only after a site developer approves specific none
 
 ## Test harness
 
-Run php tests/integration.php from the local checkout with WordPress core and the sibling exam engine available. Use only a disposable MariaDB database named opmtest on loopback port 43981. Set OLAMA_DISPOSABLE_DB=opmtest and OLAMA_TEST_PASSWORD for the test account. The script creates WordPress tables and changes test options. Optionally set OLAMA_REPLAY_FILE to the original 358-row JSON fixture. No student records or fixture are packaged. Grading is stubbed. This is a functional test, not a concurrency benchmark.
+Run php tests/integration.php from the local checkout with WordPress core and the sibling exam engine available. Use only a disposable MariaDB database named opmtest on loopback port 43981. Set OLAMA_DISPOSABLE_DB=opmtest and OLAMA_TEST_PASSWORD for the test account. The script creates WordPress tables and changes test options. Optionally set OLAMA_REPLAY_FILE to a December 13 export including the scan and slow autosaves. No student records or fixture are packaged. Grading is stubbed. This is a functional test, not a concurrency benchmark.

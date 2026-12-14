@@ -6,7 +6,7 @@ if (!defined('ABSPATH')) {
 
 class Olama_Performance_Monitor_Activator {
     const SCHEMA_OPTION = 'olama_perf_schema_version';
-    const SCHEMA_VERSION = 3;
+    const SCHEMA_VERSION = 4;
 
     public static function maybe_upgrade() {
         if ((int) get_option(self::SCHEMA_OPTION) === self::SCHEMA_VERSION) {
@@ -57,6 +57,10 @@ class Olama_Performance_Monitor_Activator {
             disconnects int(11) DEFAULT NULL,
             image_errors int(11) DEFAULT NULL,
             db_ms decimal(12,2) DEFAULT NULL,
+            category varchar(24) DEFAULT NULL,
+            country char(2) DEFAULT NULL,
+            source_key char(16) DEFAULT NULL,
+            profile text,
             logger_ms decimal(12,2) DEFAULT NULL,
             observed_at bigint(20) unsigned DEFAULT NULL,
             PRIMARY KEY  (id),
@@ -89,7 +93,7 @@ class Olama_Performance_Monitor_Activator {
         dbDelta($rules_sql);
 
         $columns = (array) $wpdb->get_col("SHOW COLUMNS FROM {$logs_table}");
-        if (!array_diff(array('capture_id', 'php_cpu_us', 'request_owner', 'request_action', 'exam_id', 'attempt_key', 'write_result', 'previous_save_ms', 'disconnects', 'image_errors', 'db_ms', 'logger_ms', 'observed_at'), $columns)) {
+        if (!array_diff(array('capture_id', 'php_cpu_us', 'request_owner', 'request_action', 'exam_id', 'attempt_key', 'write_result', 'previous_save_ms', 'disconnects', 'image_errors', 'db_ms', 'logger_ms', 'observed_at','profile','country','source_key','category'), $columns)) {
             update_option(self::SCHEMA_OPTION, self::SCHEMA_VERSION, true);
         }
 
