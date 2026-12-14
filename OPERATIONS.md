@@ -1,5 +1,37 @@
 # Olama Performance Monitor 1.6.0
 
+## 1.6.0 on olama.online
+
+The GitHub workflow installs the WordPress files on pushes to main. It does not install system services. Never store a token in the plugin checkout. The workflow replaces local changes there. Open the monitor after deployment to confirm the schema upgrade. Enable background monitoring in Settings to collect history between captures. Verify the recorder timestamp advances, especially if Cloudflare country restrictions affect loopback cron.
+
+### Contabo setup
+
+For the Ubuntu host with PHP 8.4 pool olama, local FastCGI 19001, status path /status and group olama, install python3-psutil and libfcgi-bin. Review the installer before running it. Copy the three files from a trusted release to a new root-owned directory outside the web root. These commands check the 1.6.0 LF files deployed by Actions against the reviewed collector digest.
+
+```bash
+(
+set -eu
+src=/home/olama/htdocs/olama.online/wp-content/plugins/olama-performance-monitor/collector
+work=$(mktemp -d /root/olama-setup.XXXXXX)
+cd "$work"
+cp "$src"/{install.sh,olama_host.py,olama_edge.py} .
+test "$(cat install.sh olama_host.py olama_edge.py | sha256sum | cut -d' ' -f1)" = 9f71ddce980126152c47f01a638e8277f84419f97dd51f6c7e2c862e11c6542b || { echo 'Version mismatch'; exit 1; }
+bash install.sh
+)
+```
+
+The installer starts an independent sampler. The optional Cloudflare step takes the zone ID and a zone-scoped Analytics Read token via hidden token prompt. Press Enter at the zone prompt for host-only setup. This skips changing an existing timer. The service reads credentials from /etc/olama-monitor/edge.env, outside the site. Rerun the reviewed installer when rotating credentials or changing collectors. Cloudflare GraphQL polls every quarter hour with a five-minute delay. Check [plan availability](https://developers.cloudflare.com/analytics/graphql-api/limits/). The collector uses individual sampled firewall events and aggregated HTTP request groups.
+
+Verify with systemctl is-active olama-host.service olama-edge.timer and with the Server health and Cloudflare tabs. A successful one-shot edge service goes inactive between polls. If PHP reports missing metrics, verify that the olama group can read /var/lib/olama/olama.online/host.json and edge.json, and check PHP open_basedir. Prefer narrowly granting read access to that directory. OLAMA_METRICS_FILE and OLAMA_EDGE_FILE override the paths. Never publish the files under the document root. For rollback disable the timer and collector with systemctl disable --now olama-edge.timer olama-host.service, revoke the token, and restore the previous plugin release and matching database backup. The services are independent of WordPress deactivation.
+
+### How to use the new views
+
+* Settings controls background sampling and incident thresholds. Exam writes, exam AJAX actions, login, XML-RPC, 404 and server error rows bypass ordinary sampling. These rows still count toward the retention limit. Increase row capacity for high-volume sites. Source identifiers use salted hashes of the server client IP. Configure trusted real IP handling at the origin. Only enable the olama_trusted_edge filter when the connection is independently verified as Cloudflare and forwarding headers are sanitized. Otherwise country remains empty and a proxy may group visitors as one source.
+* Incidents evaluate rolling counts on retained rows across cron boundaries. Counts are lower bounds under sampling. Login and XML-RPC grouping is capped at 10,000 source-second pairs per check. A failed exam write schedules an expedited check. Timing and email depend on cron. Evidence covers available rows within 60 seconds of first detection and fills on later checks. Gaps and missing measurements are possible. An overlap is a lead for investigation.
+* On Database, start at 1 percent SQL sampling for a short diagnostic. SAVEQUERIES is enabled only if undefined for a selected request. Timing can miss early bootstrap queries. WordPress keeps SQL in memory during profiling. The monitor persists counters and plugin slugs only. Redis status depends on the cache drop-in. Check the logger preparation median on Server health. A sub-2 ms production overhead has not been measured.
+* Compare records manual markers at current time and automatic plugin changes on admin visits. Retention is 672 quarter-hour buckets for application summaries and 672 Cloudflare polls. Data starts after setup. Allow a full interval on either side and compare coverage, request volume and sampling mix. Zone analytics include other proxied hosts. Cloudflare numbers are estimates. Cache hits and origin responses may not add up to total traffic.
+* Host metrics use one-second CPU and swap samples every five seconds. Short spikes can be missed. Pool status requests may themselves use a worker. MySQL readings are collected at the WordPress recorder interval. Run python3 tests/collectors.py with psutil installed to test simulated edge and FastCGI responses.
+
 ## Rollout
 
 1. Back up the site and use staging first. Install the monitor ZIP and open Olama Tools → Performance Monitor as an administrator before peak traffic. The first admin visit upgrades the log table and schedules a one-minute WordPress cron job. Confirm the overview opens and the database migration succeeds.

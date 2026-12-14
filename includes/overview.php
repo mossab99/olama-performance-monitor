@@ -34,16 +34,21 @@ class Olama_Overview {
         if (!current_user_can('manage_options')) return;
         echo '<section class="olama-perf-panel"><h2>Background monitoring</h2>';
         self::form('ops');
-        Olama_Diagnostics::fields();
-        foreach (['record'=>'Record exam requests, login and XML-RPC paths, 404s, HTTP 5xx and sampled traffic outside captures',
-                  'mail'=>'Email the WordPress administrator on incident detection and recovery'] as $key=>$label) {
-            echo '<p><label><input type="checkbox" name="'.$key.'" '.checked(1,get_option('olama_ops_'.$key),false).'> '.esc_html($label).'</label></p>';
+        echo '<div class="opm-toggles">';
+        foreach ([
+            'record'=>['Background recording','Keep exam requests, login and XML-RPC traffic, 404s, server errors and a sample of other traffic between captures.'],
+            'mail'=>['Incident emails','Notify the WordPress administrator when an incident starts and when the site recovers.'],
+        ] as $key=>[$name,$description]) {
+            echo '<label class="opm-toggle"><span><strong>'.esc_html($name).'</strong>'.esc_html($description).'</span>';
+            echo '<input type="checkbox" role="switch" name="'.$key.'" '.checked(1,get_option('olama_ops_'.$key),false).'><i aria-hidden="true"></i></label>';
         }
-        echo '<button class="button button-primary">Save monitoring preferences</button></form></section>';
+        echo '</div>';
+        Olama_Diagnostics::fields();
+        echo '<div class="opm-save"><button class="button button-primary">Save monitoring preferences</button></div></form></section>';
         $jobs=Olama_Operations::deferred();
         $until=get_option('olama_ops_protect',0);
         echo '<section class="olama-perf-panel"><h2>Exam protection</h2>';
-        echo '<p>'.esc_html($jobs ? 'Eligible scheduled hooks · '.implode(', ',$jobs) : 'No nonessential jobs approved. Configure olama_ops_deferrable_hooks to enable deferral.').'</p>';
+        echo '<p>'.esc_html($jobs ? 'Eligible scheduled hooks · '.implode(', ',$jobs) : 'No scheduled jobs are eligible for deferral. Use the olama_ops_deferrable_hooks filter to approve nonessential jobs.').'</p>';
         if ($jobs || $until>time()) {
             self::form('protect');
             echo '<button class="button" name="enable" value="'.($until>time()?0:1).'">'.esc_html($until>time()?'Resume jobs now · automatic restart '.wp_date('H:i',$until):'Defer eligible jobs for one hour').'</button></form>';
@@ -96,7 +101,22 @@ class Olama_Overview {
                     SUM(write_result!='ok') failures FROM {$wpdb->prefix}olama_performance_logs
                     WHERE capture_id IS NOT NULL AND exam_id IS NOT NULL GROUP BY capture_id,exam_id
                     ORDER BY first_seen DESC LIMIT 40",ARRAY_A);
-                self::table(['First write','Exam ID','Attempts','Save calls','Mean save ms','Queries / save','Errors'],$rows);
+                $version=get_option('olama_ops_versions',[]);
+                $updates=get_option('olama_ops_changes',[]);
+                foreach ($rows as &$capture) {
+                    $stamp=(new DateTimeImmutable($capture['first_seen'],wp_timezone()))->getTimestamp();
+                    foreach (['olama-exam-engine','olama-performance-monitor'] as $slug) {
+                        $current=null;
+                        foreach ($version as $path=>$v) if (dirname($path)===$slug) $current=$v;
+                        foreach ($updates as [$changed,$plugin,$old,$new]) {
+                            if ($changed>$stamp && $plugin===$slug && $new!=='Manual marker') $current=$old;
+                        }
+                        $capture[$slug]=$current;
+                    }
+                }
+                unset($capture);
+                self::table(['First write','Exam ID','Attempts','Save calls','Mean save ms','Queries / save','Errors','Estimated engine','Estimated monitor'],$rows);
+                echo '<p>Version estimates use retained change history at the first recorded write. A capture can span an upgrade.</p>';
             }
             echo '</section><section><h2>Olama version changes</h2>';
             $changes=get_option('olama_ops_changes',[]);

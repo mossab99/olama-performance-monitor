@@ -114,6 +114,12 @@ foreach([1,2] as $n){
  sleep(1); Olama_Operations::tick();
 }
 verify(get_option('olama_ops_incidents')[0]['end']>0,'incident recovery');
+update_option('olama_ops_changes',[[time(),'Hardened WAF','','Manual marker']],false);
+foreach (['incidents','traffic','compare','database','health'] as $tab) {
+ $_GET['tab']=$tab;
+ ob_start(); $admin->render_page(); $html=ob_get_clean();
+ verify(!str_contains($html,'Warning:') && !$wpdb->last_error,'populated '.$tab);
+}
 update_option('olama_ops_protect',time()+60);
 add_filter('olama_ops_deferrable_hooks',function(){return ['test_backup'];});
 wp_schedule_single_event(time()-2,'test_backup');

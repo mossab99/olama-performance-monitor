@@ -1,7 +1,3 @@
-.olama-perf-admin .nav-tab-wrapper {
-    margin-bottom: 18px;
-}
-
 .olama-perf-panel {
     background: #fff;
     border: 1px solid #dcdcde;
@@ -469,4 +465,191 @@
 .opm .opm-bars {display:flex; align-items:end; gap:2px; height:96px; margin:10px 0; border-bottom:1px solid #c3d2df; background:repeating-linear-gradient(#edf3f8 0 1px,transparent 1px 24px)}
 .opm .opm-bars span {flex:1; background:#16776e; border-radius:3px 3px 0 0}
 .opm .opm-bars span:hover {background:#23568e}
-.olama-perf-admin .nav-tab-wrapper {display:flex; flex-wrap:wrap; row-gap:5px}
+/* Shared monitor shell. Keep the surrounding WordPress admin untouched. */
+.wrap.olama-perf-admin {
+    --ink: #162e49;
+    --muted: #52667d;
+    --line: #dce4ec;
+    --accent: #086b64;
+    --tint: #e7f6f2;
+    --shadow: 0 2px 4px rgb(24 48 78 / 4%);
+    color: var(--ink);
+    max-width: 1480px;
+    margin-top: 22px;
+    font-size: 14px;
+    line-height: 1.55;
+    container-type: inline-size;
+}
+.olama-perf-admin .opm-heading {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 18px;
+}
+.olama-perf-admin .opm-heading h1 {
+    padding: 0;
+    font-size: clamp(19px, 2vw, 25px);
+    font-weight: 650;
+    letter-spacing: -.55px;
+    line-height: 1.3;
+    color: var(--ink);
+}
+.opm-mark {
+    display: grid;
+    place-items: center;
+    color: #6be5ce;
+    background: var(--ink);
+    width: 43px;
+    height: 43px;
+    border-radius: 12px;
+}
+.opm-version, .opm-recording {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+}
+.opm-recording {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    background: white;
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    margin-inline-start: auto;
+    padding: 6px 12px;
+}
+.opm-recording::before {content: ""; width: 7px; height: 7px; background: currentColor; border-radius: 50%}
+.opm-recording.is-active {color: var(--accent); background: var(--tint); border-color: #bce4d9}
+.opm-nav, .opm-subnav {display: flex; gap: 5px; flex-wrap: wrap; align-items: center}
+.opm-nav {
+    background: #fff;
+    border: 1px solid var(--line);
+    padding: 6px;
+    border-radius: 13px;
+    box-shadow: var(--shadow);
+    margin-bottom: 18px;
+}
+.opm-nav a, .opm-subnav a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    text-decoration: none;
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 600;
+    padding: 10px;
+    border-radius: 8px;
+}
+.opm-nav a {flex: 1 1 0}
+.opm-nav .dashicons {font-size: 18px; height: 18px; width: 18px}
+.opm-nav a:hover, .opm-subnav a:hover {background: #edf3f8; color: var(--ink)}
+.opm-nav a[aria-current] {background: var(--ink); color: white}
+.opm-nav a[aria-current] .dashicons {color: #77e3cd}
+.opm-subnav {margin: -6px 0 17px; border-bottom: 1px solid #cdd7e2}
+.opm-subnav a {font-size: 13px; padding: 8px 14px; border-bottom: 3px solid transparent; border-radius: 6px 6px 0 0}
+.opm-subnav a[aria-current] {border-color: var(--accent); color: var(--accent)}
+.olama-perf-admin :is(.olama-perf-panel,.opm section,.olama-perf-kpi) {
+    border-color: var(--line);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+    padding: clamp(15px, 2cqi, 24px);
+}
+.olama-perf-admin .olama-perf-collapsible:not([open]) {padding: 0}
+.olama-perf-admin .opm .attention {border-inline-start-color: #c45215}
+.olama-perf-admin .opm .opm-signal:not(.attention) {border-inline-start-color: #2363ac}
+.olama-perf-admin :is(.olama-perf-panel,.opm) h2 {font-weight: 650; color: var(--ink); font-size: 17px; margin: 0 0 14px}
+.olama-perf-admin :is(.olama-perf-panel,.opm) p {color: var(--muted); line-height: 1.6; overflow-wrap: anywhere}
+.olama-perf-admin .olama-perf-panel > p:last-child {margin-bottom: 0}
+.olama-perf-admin .opm-scroll {border: 1px solid var(--line); border-radius: 10px; margin: 14px 0}
+.olama-perf-admin .opm th {white-space: nowrap; font-size: 12px}
+.olama-perf-admin .opm td {font-size: 13px}
+.olama-perf-admin .opm tbody tr:last-child td {border-bottom: 0}
+.olama-perf-admin .opm-metrics {grid-template-columns: repeat(auto-fit,minmax(min(160px,100%),1fr))}
+.olama-perf-admin .opm-metrics section {padding: 16px}
+.olama-perf-admin .opm-metrics b {margin-top: 5px}
+.olama-perf-admin .opm-tools {display: flex; gap: 7px; align-items: center; flex-wrap: wrap; margin: 0 0 14px}
+.olama-perf-admin .opm-tools label {display: flex; align-items: center; gap: 8px}
+.wp-core-ui .olama-perf-admin .button {
+    border-radius: 8px;
+    font-weight: 600;
+    padding: 3px 14px;
+    color: var(--accent);
+    border-color: #b5cece;
+    background: #fff;
+    box-shadow: none;
+    white-space: normal;
+}
+.wp-core-ui .olama-perf-admin .button:hover {background: var(--tint)}
+.wp-core-ui .olama-perf-admin .button-primary {background: var(--accent); color: white; border-color: var(--accent)}
+.wp-core-ui .olama-perf-admin .button-primary:hover {background: #065751}
+.olama-perf-admin :is(input,select,textarea):not([type=checkbox]):not([type=radio]):not([type=submit]) {
+    border-color: #bccbd9;
+    border-radius: 7px;
+    min-height: 38px;
+    padding-inline: 10px;
+    color: var(--ink);
+    max-width: 100%;
+}
+.olama-perf-admin :is(a,button,input,summary,select,textarea):focus-visible {outline: 2px solid #08847a; outline-offset: 3px}
+.opm-toggles {display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px}
+.opm-toggle {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 15px;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.55;
+    padding: 16px;
+    border: 1px solid var(--line);
+    background: #f7f9fc;
+    border-radius: 10px;
+    position: relative;
+}
+.opm-toggle strong {display: block; color: var(--ink); margin-bottom: 5px; font-size: 14px}
+.opm-toggle input[type=checkbox] {position: absolute; opacity: 0; inset-inline-end: 19px; top: 20px}
+.opm-toggle i {background: #748397; border-radius: 24px; flex: 0 0 40px; padding: 3px; box-sizing: border-box}
+.opm-toggle i::before {display: block; content: ""; width: 16px; height: 16px; border-radius: 50%; background: white}
+.opm-toggle input:checked + i {background: var(--accent)}
+.opm-toggle input:checked + i::before {margin-inline-start: auto}
+.opm-toggle input:focus-visible + i {outline: 2px solid var(--accent); outline-offset: 3px}
+.opm-limits {margin: 18px 0; border-block: 1px solid var(--line)}
+.opm-limits summary {padding: 15px 0; color: var(--accent)}
+.opm-limits fieldset {margin: 0 0 16px; min-width: 0; border: 0; padding: 0}
+.opm-limits legend {font-weight: 650; padding: 0 0 8px}
+.opm-fields {display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 14px}
+.opm-fields label,.olama-perf-settings label {display: flex; flex-direction: column; justify-content: end; color: var(--muted); font-size: 13px; font-weight: 500; min-width: 0}
+.opm-fields label span {display: flex; align-items: center; gap: 5px; margin-top: 5px}
+.opm-fields small {font-size: 13px; min-width: 20px}
+.opm-fields small:empty {display: none}
+.opm-fields input,.olama-perf-settings input {width: 100%; min-width: 0; margin: 0; font-variant-numeric: tabular-nums}
+.opm-save {display: flex; justify-content: flex-end}
+.olama-perf-admin .olama-perf-settings {grid-template-columns: repeat(auto-fit,minmax(min(155px,100%),1fr)); gap: 16px}
+@container (max-width: 900px) {
+    .opm-fields {grid-template-columns: repeat(3,minmax(0,1fr))}
+    .opm-nav a {flex-direction: column; font-size: 13px; gap: 4px}
+}
+@container (max-width: 650px) {
+    .opm-toggles {grid-template-columns: 1fr}
+    .opm-fields {grid-template-columns: repeat(2,minmax(0,1fr))}
+    .opm-nav {gap: 1px; padding: 4px}
+    .opm-nav a {padding: 9px 1px; font-size: 11px; min-width: 0}
+    .opm-subnav a {font-size: 12px; padding-inline: 7px}
+    .opm-recording {margin-inline-start: 0}
+    .opm-version {display: none}
+    .opm-save .button {width: 100%}
+    .olama-perf-admin .opm-bars {gap: 1px}
+}
+@container (max-width: 340px) {
+    .opm-nav a {flex: 1 1 28%}
+    .opm-fields {grid-template-columns: 1fr}
+}
+@container (max-width: 380px) {
+    .opm-heading .opm-mark {display: none}
+}
+@media (forced-colors: active) {
+    .opm-toggle i {display: none}
+    .opm-toggle input[type=checkbox] {position: static; opacity: 1}
+}

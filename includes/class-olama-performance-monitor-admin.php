@@ -129,7 +129,10 @@ class Olama_Performance_Monitor_Admin {
         }
 
         echo '<div class="wrap olama-perf-admin">';
-        echo '<h1>Olama Performance Monitor</h1>';
+        $recording = get_option('olama_ops_record');
+        echo '<header class="opm-heading"><span class="opm-mark" aria-hidden="true"><svg viewBox="0 0 32 32" width="32" height="32"><path d="M2 17h6l5-12 6 22 5-14 2 4h4" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
+        echo '<h1>Olama Performance Monitor</h1><span class="opm-version">v'.esc_html(OLAMA_PERF_VERSION).'</span>';
+        echo '<span class="opm-recording '.($recording?'is-active':'').'">Background recording '.($recording?'on':'off').'</span></header>';
         $this->render_notice();
         $this->render_tabs($tab);
 
@@ -183,14 +186,14 @@ class Olama_Performance_Monitor_Admin {
     private function render_settings() {
         $settings = Olama_Performance_Monitor_Logger::get_settings();
         Olama_Overview::settings();
-        echo '<section class="olama-perf-panel"><h2>Thresholds and storage</h2>';
+        echo '<section class="olama-perf-panel"><h2>Request thresholds and storage</h2>';
         echo '<form method="post" class="olama-perf-settings">';
         wp_nonce_field('olama_perf_action');
         echo '<input type="hidden" name="olama_perf_action" value="save_settings">';
-        $this->number_field('Slow threshold ms', 'slow_threshold_ms', $settings['slow_threshold_ms']);
-        $this->number_field('Memory warning MB', 'memory_warning_mb', $settings['memory_warning_mb']);
-        $this->number_field('Critical duration ms', 'critical_duration_ms', $settings['critical_duration_ms']);
-        $this->number_field('Retention rows', 'retention_limit', $settings['retention_limit']);
+        $this->number_field('Slow request (ms)', 'slow_threshold_ms', $settings['slow_threshold_ms']);
+        $this->number_field('Memory warning (MB)', 'memory_warning_mb', $settings['memory_warning_mb']);
+        $this->number_field('Critical request (ms)', 'critical_duration_ms', $settings['critical_duration_ms']);
+        $this->number_field('Rows to retain', 'retention_limit', $settings['retention_limit']);
         submit_button('Save Settings', 'secondary', 'submit', false);
         echo '</form>';
         echo '</section>';
@@ -258,14 +261,35 @@ class Olama_Performance_Monitor_Admin {
             'incidents' => 'Incidents',
             'dashboard' => 'Technical report',
             'settings' => 'Settings',
-            'rules'     => 'Module Rules',
-            'unknown'   => 'Unknown Modules',
+            'rules'     => 'Module rules',
+            'unknown'   => 'Unknown modules',
         );
-        echo '<nav class="nav-tab-wrapper">';
-        foreach ($tabs as $tab => $label) {
-            echo '<a class="nav-tab ' . esc_attr($active === $tab ? 'nav-tab-active' : '') . '" href="' . esc_url(add_query_arg(array('page' => 'olama-performance-monitor', 'tab' => $tab), admin_url('admin.php'))) . '">' . esc_html($label) . '</a>';
+        $sections = [
+            ['Overview','dashboard',['overview']],
+            ['Monitoring','chart-area',['health','traffic','database','cloudflare']],
+            ['Exams','welcome-learn-more',['exams']],
+            ['Reports','media-document',['incidents','compare','dashboard']],
+            ['Settings','admin-generic',['settings','rules','unknown']],
+        ];
+        $url = static function ($tab) {
+            return esc_url(add_query_arg(['page'=>'olama-performance-monitor','tab'=>$tab],admin_url('admin.php')));
+        };
+        echo '<nav class="opm-nav" aria-label="Performance monitor">';
+        foreach ($sections as [$title,$icon,$pages]) {
+            $selected = in_array($active,$pages,true);
+            if ($selected) $children = $pages;
+            echo '<a '.($selected?'aria-current="true" ':'').'href="'.$url($pages[0]).'">';
+            echo '<span aria-hidden="true" class="dashicons dashicons-'.esc_attr($icon).'"></span>'.esc_html($title).'</a>';
         }
         echo '</nav>';
+        if (count($children)>1) {
+            $tabs['settings']='General';
+            echo '<nav class="opm-subnav" aria-label="Section pages">';
+            foreach ($children as $page) {
+                echo '<a '.($active===$page?'aria-current="page" ':'').'href="'.$url($page).'">'.esc_html($tabs[$page]).'</a>';
+            }
+            echo '</nav>';
+        }
     }
 
     private function render_kpi_cards($kpis) {

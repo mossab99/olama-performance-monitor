@@ -67,7 +67,9 @@ class Olama_Operations {
     }
 
     public static function host_path() {
-        return defined('OLAMA_METRICS_FILE') ? OLAMA_METRICS_FILE : '/var/lib/olama/'.sanitize_file_name(wp_parse_url(home_url(),PHP_URL_HOST)).'/host.json';
+        if (defined('OLAMA_METRICS_FILE')) return OLAMA_METRICS_FILE;
+        $domain=preg_replace('/^www[.]/i','',(string)wp_parse_url(home_url(),PHP_URL_HOST));
+        return '/var/lib/olama/'.sanitize_file_name($domain).'/host.json';
     }
 
     public static function host() {

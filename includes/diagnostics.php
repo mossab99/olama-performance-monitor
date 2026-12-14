@@ -30,11 +30,25 @@ final class Olama_Diagnostics {
 
     public static function fields() {
         $limits=self::limits();
-        echo '<details><summary>Incident thresholds and sampling</summary><p>Profiling enables WordPress query logging in memory on selected requests when SAVEQUERIES is undefined. Use a small percentage for short periods.</p><div class="opm-metrics">';
-        foreach (self::LIMITS as $k=>[$label]) {
-            echo '<label>'.esc_html($label).' <input type="number" class="small-text" name="'.$k.'" value="'.(int)$limits[$k].'"></label>';
+        $groups=[
+            'Traffic bursts'=>['burst'=>'Requests in 5 s','missing'=>'404s in 10 s','probe'=>'Sensitive path 404s in 15 s',
+                'login'=>'Logins per source in 15 s','rpc'=>'XML-RPC per source in 60 s'],
+            'Exam performance'=>['slow'=>'Slow saves in 30 s','save_ms'=>'Slow autosave','exam_ms'=>'Extreme exam latency'],
+            'Server and database'=>['cpu'=>'CPU sustained for 15 s','ram'=>'Memory usage','db'=>'SQL per request','sql'=>'Slow query'],
+            'Sampling'=>['sample'=>'Background traffic','pressure'=>'Under pressure','profile'=>'SQL profiling'],
+        ];
+        echo '<details class="opm-limits"><summary>Incident thresholds and sampling</summary>';
+        foreach ($groups as $title=>$fields) {
+            echo '<fieldset><legend>'.esc_html($title).'</legend><div class="opm-fields">';
+            foreach ($fields as $k=>$label) {
+                $percent=in_array($k,['cpu','ram','profile','sample','pressure'],true);
+                $unit=$percent?'%':(in_array($k,['save_ms','exam_ms','db','sql'],true)?'ms':'');
+                echo '<label>'.esc_html($label).'<span><input type="number" name="'.esc_attr($k).'" min="'.($k==='profile'?0:1).'" max="'.($percent?100:1000000).'" value="'.(int)$limits[$k].'">';
+                echo '<small>'.$unit.'</small></span></label>';
+            }
+            echo '</div></fieldset>';
         }
-        echo '</div></details>';
+        echo '<p>Set SQL profiling to 0 to turn it off. For short diagnostics, use a small sample. Profiling enables in-memory query logging only when <code>SAVEQUERIES</code> is undefined.</p></details>';
     }
 
     public static function category($uri,$action,$status) {
