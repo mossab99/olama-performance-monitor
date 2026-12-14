@@ -1,4 +1,22 @@
-# Olama Performance Monitor 1.6.0
+# Olama Performance Monitor 2.0.0
+
+## Administrator guide
+
+Open Overview first. It shows a five-minute assessment, three priority actions and a 24-hour summary. Expand technical measurements to start a capture. Reports opens the Action Center, followed by Incidents, Daily reviews, Compare and Technical report. The 1.6.0 collectors remain compatible. Existing recording preferences and log schema are preserved.
+
+The score is a heuristic. Exams account for 30 points, website for 20, server and database for 15 each, traffic and monitoring for 10 each. The strongest finding per category deducts 25%, 65% or 100% of its weight for watch, high or critical severity. The worst finding also caps the result at 89, 74 or 49. Coverage measures the sum of areas with usable observations. It does not estimate uptime or statistical certainty. Scoring requires 70% evidence coverage, a current recorder and observed requests. Security counts are shown only with the Security Monitor capability. Unknown and idle areas require verification.
+
+The recorder tracks alerts independently by signal. Acknowledging an alert records review. Marking it resolved clears the pending check, but the live dashboard continues to display evidence and a recurring signal reopens it. Two relevant quiet checks confirm automatic recovery. A later successful operation cannot establish that a specific earlier attempt was repaired. Always verify the affected attempt separately. The recorder retains 150 alert and mail events. Critical alerts, exam errors and recorder delays are eligible at the next check. Other high alerts need two detections. On acceptance, mail is deduplicated until escalation or recovery. Failed sends can retry after five minutes while the signal persists. Use independent uptime checks for outages that prevent WordPress from running.
+
+Daily reviews cover the preceding 24 hours. They run once per site date on the first scheduled check at or after 18:00 by default. Adjust the time under Settings. Email is opt-in independently of incident mail. The latest 30 reviews are retained. Application trends retain 1,344 quarter hours for week-over-week comparisons. Cloudflare retains 672 polls. Comparisons require at least 75% time coverage, 20 requests on both sides, similar background mix and traffic volumes within a factor of two.
+
+Overview and Reports offer Download full diagnostic report. Choose a rolling period, site-local calendar day or custom inclusive dates. The JSON separates live readings from historical evidence. Counts reflect retention and sampling. Only whole recorded summary buckets are used. The newest 5,000 redacted request rows, 2,000 profiles, 100 anonymous exam groups, 20 incident contexts and 60 checks are upper bounds. The report excludes request paths, source fingerprints, user IDs, SQL text and free-text markers. Operational metrics are still sensitive. The legacy request log export is separate and contains more identifying details.
+
+### Optional AI review
+
+Disabled by default. To enable, configure OLAMA_REVIEW_KEY and OLAMA_REVIEW_MODEL as PHP constants from private environment variables before WordPress loads. Choose a model with Responses API access. Never put a key in this repository. An administrator with monitor access can inspect the aggregate fields under Reports → Action Center, consent and request a single review. The request sends refreshed summary counts, timings, severity codes and comparison metrics to OpenAI with store set to false. API charges and provider data policies apply. No automatic requests, stored responses or model-driven actions are enabled. See [OpenAI quickstart](https://developers.openai.com/api/docs/quickstart).
+
+
 
 ## 1.6.0 on olama.online
 
@@ -29,7 +47,7 @@ Verify with systemctl is-active olama-host.service olama-edge.timer and with the
 * Settings controls background sampling and incident thresholds. Exam writes, exam AJAX actions, login, XML-RPC, 404 and server error rows bypass ordinary sampling. These rows still count toward the retention limit. Increase row capacity for high-volume sites. Source identifiers use salted hashes of the server client IP. Configure trusted real IP handling at the origin. Only enable the olama_trusted_edge filter when the connection is independently verified as Cloudflare and forwarding headers are sanitized. Otherwise country remains empty and a proxy may group visitors as one source.
 * Incidents evaluate rolling counts on retained rows across cron boundaries. Counts are lower bounds under sampling. Login and XML-RPC grouping is capped at 10,000 source-second pairs per check. A failed exam write schedules an expedited check. Timing and email depend on cron. Evidence covers available rows within 60 seconds of first detection and fills on later checks. Gaps and missing measurements are possible. An overlap is a lead for investigation.
 * On Database, start at 1 percent SQL sampling for a short diagnostic. SAVEQUERIES is enabled only if undefined for a selected request. Timing can miss early bootstrap queries. WordPress keeps SQL in memory during profiling. The monitor persists counters and plugin slugs only. Redis status depends on the cache drop-in. Check the logger preparation median on Server health. A sub-2 ms production overhead has not been measured.
-* Compare records manual markers at current time and automatic plugin changes on admin visits. Retention is 672 quarter-hour buckets for application summaries and 672 Cloudflare polls. Data starts after setup. Allow a full interval on either side and compare coverage, request volume and sampling mix. Zone analytics include other proxied hosts. Cloudflare numbers are estimates. Cache hits and origin responses may not add up to total traffic.
+* Compare records manual markers at current time and automatic plugin changes on admin visits. Retention is 1,344 quarter-hour buckets for application summaries and 672 Cloudflare polls. Data starts after setup. Allow a full interval on either side and compare coverage, request volume and sampling mix. Zone analytics include other proxied hosts. Cloudflare numbers are estimates. Cache hits and origin responses may not add up to total traffic.
 * Host metrics use one-second CPU and swap samples every five seconds. Short spikes can be missed. Pool status requests may themselves use a worker. MySQL readings are collected at the WordPress recorder interval. Run python3 tests/collectors.py with psutil installed to test simulated edge and FastCGI responses.
 
 ## Rollout
@@ -68,7 +86,7 @@ The file holds 360 samples at five-second intervals. It can be inspected indepen
 
 ## Interpreting the data
 
-The live view uses five minutes of retained rows. The technical report also includes older logs. Each cron check uses new observations since the previous check, capped at ten minutes. The recorder retains 60 windows and 20 incidents, including up to ten prior windows and the first and latest triggering windows. Two populated quiet windows indicate recovery. Detection email uses a 15-minute cooldown. WordPress mail transport must work. A host reading can be absent even when the PHP dashboard works.
+The live view uses five minutes of retained rows. The technical report also includes older logs. Each cron check uses new observations since the previous check, capped at ten minutes. The recorder retains 60 windows and 20 incidents, including up to ten prior windows and the first and latest triggering windows. Two populated quiet windows indicate recovery. WordPress mail transport must work. A host reading can be absent even when the PHP dashboard works.
 
 An exam attempt is counted only after the integrated engine reports an operation. No student answers are sent to the monitor. Attempt keys are pseudonymous. A submission error can include a grading error after a successful database write. Check attempt status before retrying. Earlier validation failures, browser crashes, failed requests that never reach PHP and outstanding unsaved answers are outside this signal. Browser counters arrive on the next write and can be incomplete. Exam IDs alone may overlap across exam types.
 

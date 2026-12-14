@@ -20,7 +20,7 @@ final class Olama_Insights {
             if (isset($r['host'][$key])) $p[$key]=max($p[$key],$r['host'][$key]);
         }
         $points[$k]=$p;
-        update_option('olama_ops_trends',array_slice($points,-672,null,true),false);
+        update_option('olama_ops_trends',array_slice($points,-1344,null,true),false);
     }
 
     public static function chart($title,$points) {

@@ -56,6 +56,10 @@ class Olama_Performance_Monitor_Admin {
 
         $action = sanitize_key(wp_unslash($_POST['olama_perf_action']));
 
+        if ('review_alert' === $action && current_user_can('manage_options')) {
+            Olama_Alerts::transition(sanitize_key($_POST['finding'] ?? ''),absint($_POST['stamp'] ?? 0),sanitize_text_field($_POST['state'] ?? ''));
+            $this->redirect_with_message('','actions');
+        }
         if ('mark' === $action && current_user_can('manage_options')) {
             $label=mb_substr(sanitize_text_field(wp_unslash($_POST['label'] ?? '')),0,100);
             if ($label!=='') {
@@ -67,7 +71,10 @@ class Olama_Performance_Monitor_Admin {
         }
         if ('ops' === $action && current_user_can('manage_options')) {
             Olama_Diagnostics::save($_POST);
-            foreach (['record','mail'] as $key) {
+            $hour=sanitize_text_field($_POST['digest_hour'] ?? '');
+            if (preg_match('/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/D',$hour)) update_option('olama_ops_hour',$hour,false);
+            if (isset($_POST['record']) && !get_option('olama_ops_record')) update_option('olama_ops_enabled_since',time(),false);
+            foreach (['record','mail','daily'] as $key) {
                 update_option('olama_ops_'.$key, isset($_POST[$key]) ? 1 : 0, true);
             }
             $this->redirect_with_message('settings_saved','settings');
@@ -124,7 +131,7 @@ class Olama_Performance_Monitor_Admin {
         }
 
         $tab = isset($_GET['tab']) ? sanitize_key(wp_unslash($_GET['tab'])) : 'overview';
-        if (!in_array($tab, array('overview','exams','incidents','health','traffic','database','compare','cloudflare','settings','dashboard','rules','unknown'), true)) {
+        if (!in_array($tab, array('overview','exams','incidents','actions','daily','health','traffic','database','compare','cloudflare','settings','dashboard','rules','unknown'), true)) {
             $tab = 'overview';
         }
 
@@ -138,6 +145,8 @@ class Olama_Performance_Monitor_Admin {
 
         if ('settings' === $tab) {
             $this->render_settings();
+        } elseif (in_array($tab,['actions','daily'],true)) {
+            Olama_Briefing::page($tab);
         } elseif (in_array($tab,['overview','exams','incidents'],true)) {
             Olama_Overview::render($tab);
         } elseif (in_array($tab,['health','traffic','database','compare','cloudflare'],true)) {
@@ -258,7 +267,7 @@ class Olama_Performance_Monitor_Admin {
             'health'=>'Server health', 'traffic'=>'Traffic', 'database'=>'Database',
             'compare'=>'Compare', 'cloudflare'=>'Cloudflare',
             'exams' => 'Exam monitor',
-            'incidents' => 'Incidents',
+            'incidents' => 'Incidents', 'actions'=>'Action Center', 'daily'=>'Daily reviews',
             'dashboard' => 'Technical report',
             'settings' => 'Settings',
             'rules'     => 'Module rules',
@@ -268,7 +277,7 @@ class Olama_Performance_Monitor_Admin {
             ['Overview','dashboard',['overview']],
             ['Monitoring','chart-area',['health','traffic','database','cloudflare']],
             ['Exams','welcome-learn-more',['exams']],
-            ['Reports','media-document',['incidents','compare','dashboard']],
+            ['Reports','media-document',['actions','incidents','daily','compare','dashboard']],
             ['Settings','admin-generic',['settings','rules','unknown']],
         ];
         $url = static function ($tab) {

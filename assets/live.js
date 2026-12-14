@@ -19,7 +19,9 @@
             const html = await response.text();
             if (!response.ok || !html.includes('opm-bar')) throw new Error();
             const duration = panel.querySelector('[name=minutes]')?.value;
+            const expanded = new Set(Array.from(panel.querySelectorAll('details[open] > summary'), item => item.textContent));
             panel.innerHTML = html;
+            panel.querySelectorAll('details > summary').forEach(item => { item.parentElement.open = expanded.has(item.textContent); });
             const next = panel.querySelector('[name=minutes]');
             if (duration && next) next.value = duration;
             status.textContent = '';

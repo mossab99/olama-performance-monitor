@@ -8,6 +8,8 @@ class Olama_Overview {
             self::live(($_GET['view'] ?? '') === 'exams');
             wp_die();
         });
+        add_action('admin_post_olama_advisory',['Olama_Advisory','run']);
+        add_action('admin_post_olama_inspect',['Olama_Report','download']);
         add_action('admin_post_olama_ops_report',function () {
             self::authorize();
             nocache_headers();
@@ -37,12 +39,13 @@ class Olama_Overview {
         echo '<div class="opm-toggles">';
         foreach ([
             'record'=>['Background recording','Keep exam requests, login and XML-RPC traffic, 404s, server errors and a sample of other traffic between captures.'],
-            'mail'=>['Incident emails','Notify the WordPress administrator when an incident starts and when the site recovers.'],
+            'mail'=>['Incident emails','Email the administrator about critical failures, persistent high-priority issues and recoveries.'],
         ] as $key=>[$name,$description]) {
             echo '<label class="opm-toggle"><span><strong>'.esc_html($name).'</strong>'.esc_html($description).'</span>';
             echo '<input type="checkbox" role="switch" name="'.$key.'" '.checked(1,get_option('olama_ops_'.$key),false).'><i aria-hidden="true"></i></label>';
         }
         echo '</div>';
+        echo '<p><label><input type="checkbox" name="daily" '.checked(1,get_option('olama_ops_daily'),false).'> Email daily review to the WordPress administrator</label> · <label>Review time <input type="time" name="digest_hour" value="'.esc_attr(get_option('olama_ops_hour','18:00')).'"> '.esc_html(wp_timezone_string()).'</label></p>';
         Olama_Diagnostics::fields();
         echo '<div class="opm-save"><button class="button button-primary">Save monitoring preferences</button></div></form></section>';
         $jobs=Olama_Operations::deferred();
@@ -128,6 +131,7 @@ class Olama_Overview {
         wp_enqueue_script('olama-live',OLAMA_PERF_URL.'assets/live.js',[],OLAMA_PERF_VERSION,true);
         $url=admin_url('admin-ajax.php?action=olama_ops_live&view='.$tab.'&_ajax_nonce='.$nonce);
         echo '<div class="opm-tools"><label>Refresh <select id="opm-rate"><option value="0">Manual</option><option value="15">15 seconds</option><option value="30" selected>30 seconds</option><option value="60">60 seconds</option></select></label> <button class="button" id="opm-refresh">Refresh now</button> <span role="status" id="opm-status"></span></div>';
+        if ($tab==='overview') Olama_Briefing::download_form();
         echo '<div id="opm-live" data-url="'.esc_url($url).'">';
         self::live($tab==='exams');
         echo '</div></div>';
@@ -158,16 +162,22 @@ class Olama_Overview {
             echo '<p>Monitor tables unavailable. Check database migration permissions.</p>';
             return;
         }
-        echo '<section class="opm-bar"><div><strong>'.esc_html($running?'Full capture until '.wp_date('H:i:s',$state['expires_at']):'Full capture off').'</strong>';
-        echo '<div>Background recording '.(get_option('olama_ops_record')?'on':'off').' · Updated '.esc_html(wp_date('H:i:s T')).'</div></div>';
-        self::form($running?'stop':'start');
-        if (!$running) echo '<select aria-label="Capture duration" name="minutes"><option value="5">5 minutes</option><option value="15" selected>15 minutes</option><option value="30">30 minutes</option></select> ';
-        echo '<button class="button button-primary">'.($running?'Stop capture':'Start capture').'</button></form></section>';
         $r=Olama_Operations::snapshot($now-299,$now+1);
         if (!$r) {
             echo '<p>Cannot read monitoring data.</p>';
             return;
         }
+        $assessment=Olama_Briefing::review($r);
+        if ($exams) Olama_Briefing::headline($assessment,true);
+        else {
+            Olama_Briefing::overview($assessment);
+            echo '<details class="ob-technical"><summary>Technical measurements and capture controls</summary>';
+        }
+        echo '<section class="opm-bar"><div><strong>'.esc_html($running?'Full capture until '.wp_date('H:i:s',$state['expires_at']):'Full capture off').'</strong>';
+        echo '<div>Background recording '.(get_option('olama_ops_record')?'on':'off').' · Updated '.esc_html(wp_date('H:i:s T')).'</div></div>';
+        self::form($running?'stop':'start');
+        if (!$running) echo '<select aria-label="Capture duration" name="minutes"><option value="5">5 minutes</option><option value="15" selected>15 minutes</option><option value="30">30 minutes</option></select> ';
+        echo '<button class="button button-primary">'.($running?'Stop capture':'Start capture').'</button></form></section>';
         $h=$r['host'];
         $issues=$r['reasons'];
         $headline=$issues?implode(' · ',$issues):($r['n']?'No thresholds crossed in retained data':'No recent request data');
@@ -242,5 +252,6 @@ class Olama_Overview {
         }
         self::table(['End','Rows','Attempts','Saves','Mean save ms','P95 ms','P99 ms','Queries / save','Write errors','DB deadlocks','DB waits','DB wait ms','CPU %','RAM %'],$rows);
         echo '</section>';
+        if (!$exams) echo '</details>';
     }
 }

@@ -2,7 +2,7 @@
 defined('ABSPATH') || exit;
 
 class Olama_Operations {
-    const OPTIONS = ['record','pressure','history','incidents','mail','protect','versions','changes','last_mail','cursor','limits','trends'];
+    const OPTIONS = ['record','pressure','history','incidents','mail','protect','versions','changes','last_mail','cursor','limits','trends','alerts','notifications','hour','daily','digest_date','days','seen','enabled_since'];
     const JOB = 'olama_ops_tick';
 
     public static function boot() {
@@ -13,6 +13,7 @@ class Olama_Operations {
         add_action('admin_init', [__CLASS__, 'install']);
         add_action('olama_ops_urgent',[__CLASS__,'tick']);
         add_action(self::JOB, [__CLASS__, 'tick']);
+        add_action(self::JOB, ['Olama_Alerts','daily'],20);
         add_filter('pre_get_ready_cron_jobs', [__CLASS__, 'protect']);
         register_deactivation_hook(OLAMA_PERF_FILE, [__CLASS__, 'disable']);
     }
@@ -111,6 +112,10 @@ class Olama_Operations {
             MAX(elapsed_ms) worst, MAX(peak_mb) peak, ROUND(AVG(db_ms),1) db,
             ROUND(AVG(logger_ms),2) overhead, SUM(http_status=404) missing,
             SUM(http_status>=500) errors, SUM(write_result IS NOT NULL AND write_result!='ok') failed,
+            SUM(write_result IN ('save_failed','submit_failed','db_error')) write_errors,
+            SUM(write_result='ok') confirmed,
+            SUM(action_name IN ('olama_exam_autosave','olama_exam_submit')) exam_calls,
+            SUM(action_name IN ('olama_exam_autosave','olama_exam_submit') AND write_result IS NULL) unknown_writes,
             SUM(capture_id IS NULL) sampled, COUNT(DISTINCT attempt_key) attempts,
             COUNT(IF(action_name='olama_exam_autosave',elapsed_ms,NULL)) save_count,
             ROUND(AVG(IF(action_name='olama_exam_autosave',elapsed_ms,NULL))) save_ms,
@@ -207,6 +212,10 @@ class Olama_Operations {
                 if (!empty($r['deadlocks'])) $r['reasons'][]='Database server recorded InnoDB deadlocks';
             }
         }
+        // Capture may have just restarted after an intentional idle interval.
+        $since=(int)get_option('olama_ops_enabled_since',0);
+        $gap=$now-max($from,$since,(int)$state['started_at']);
+        Olama_Alerts::check($r,$gap);
         Olama_Insights::archive($r);
         $event='';
         if ($open && isset($records[0]['anchor']) && empty($records[0]['context_done'])) {
@@ -248,11 +257,5 @@ class Olama_Operations {
         Olama_Performance_Monitor_Logger::enforce_retention();
         $history[]=$r;
         update_option('olama_ops_history',array_slice($history,-60),false);
-        if ($event && get_option('olama_ops_mail') && ($event==='Recovered' || $now-get_option('olama_ops_last_mail',0)>=900)) {
-            if (wp_mail(get_option('admin_email'),'Olama monitor · '.$event,
-                implode("\n",$r['reasons'])."\n".admin_url('admin.php?page=olama-performance-monitor&tab=incidents'))) {
-                update_option('olama_ops_last_mail',$now,false);
-            }
-        }
     }
 }

@@ -6,6 +6,8 @@ mkdir($content.'/plugins',0700,true);
 mkdir($content.'/themes',0700,true);
 define('ABSPATH',realpath('../../../').'/');
 define('WP_CONTENT_DIR',$content);
+define('OLAMA_REVIEW_KEY','mock-only-Key');
+define('OLAMA_REVIEW_MODEL','mock-model');
 define('OLAMA_METRICS_FILE',$content.'/host.json');
 $fixture=['time'=>time(),'cpu'=>87,'steal'=>2,'iowait'=>1,'workers'=>3,'ram'=>44,'history'=>[]];
 foreach ([15,10,5,0] as $age) $fixture['history'][]=['cpu'=>89,'time'=>time()-$age];
@@ -50,10 +52,10 @@ Olama_Operations::install();
 verify($wpdb->get_var("SELECT COUNT(*) FROM wp_olama_performance_logs WHERE module='MigrationCheck' AND profile IS NULL")>0,'v3 log preserved on upgrade');
 function verify($x,$msg){if(!$x)throw new RuntimeException($msg); echo "PASS $msg\n";}
 $wpdb->query("DELETE FROM wp_olama_performance_logs");
-foreach (['incidents','cursor','history','protect','trends','limits'] as $key) delete_option('olama_ops_'.$key);
+foreach (['incidents','cursor','history','protect','trends','limits','daily','alerts','seen','notifications','digest_date','hour','days','record','mail'] as $key) delete_option('olama_ops_'.$key);
 verify(get_option('olama_perf_schema_version')==4,'schema');
 $admin=new Olama_Performance_Monitor_Admin(new Olama_Performance_Monitor_Classifier());
-foreach(['overview','dashboard','settings','health','cloudflare','database','compare','traffic','exams','incidents','rules','unknown'] as $tab){
+foreach(['overview','dashboard','settings','actions','daily','health','cloudflare','database','compare','traffic','exams','incidents','rules','unknown'] as $tab){
  $_GET['tab']=$tab;
  ob_start(); $admin->render_page(); $html=ob_get_clean();
  verify(strlen($html)>800 && strpos($html,'Warning:')===false,$tab);
@@ -115,11 +117,74 @@ foreach([1,2] as $n){
 }
 verify(get_option('olama_ops_incidents')[0]['end']>0,'incident recovery');
 update_option('olama_ops_changes',[[time(),'Hardened WAF','','Manual marker']],false);
-foreach (['incidents','traffic','compare','database','health'] as $tab) {
+foreach (['actions','daily','overview','incidents','traffic','compare','database','health'] as $tab) {
  $_GET['tab']=$tab;
  ob_start(); $admin->render_page(); $html=ob_get_clean();
  verify(!str_contains($html,'Warning:') && !$wpdb->last_error,'populated '.$tab);
 }
+$now=time();
+$live=Olama_Operations::snapshot($now-299,$now+1);
+$a=Olama_Assessment::evaluate($live,[],null,get_option('olama_ops_alerts'));
+$payload=Olama_Advisory::payload($live,$a);
+verify(!str_contains(json_encode($payload),'attempt_key') && !str_contains(json_encode($payload),'mock-only-Key'),'advisory data allowlist');
+$mock=function($pre,$args,$url) {
+ verify($url==='https://api.openai.com/v1/responses' && json_decode($args['body'],true)['store']===false,'manual advisory request');
+ return ['response'=>['code'=>200],'body'=>'{"status":"completed","output":[{"content":[{"type":"output_text","text":"Check saves"}]}]}'];
+};
+add_filter('pre_http_request',$mock,10,3);
+verify(Olama_Advisory::request($payload)==='Check saves','mocked advisory response');
+remove_filter('pre_http_request',$mock,10);
+verify($a['status']==='Critical' && $a['items']['writes']['severity']==='Critical','confirmed failure overrides missing coverage');
+verify(get_option('olama_ops_alerts')['writes']['state']==='Active','no exam recovery inferred from unrelated traffic');
+$quiet=Olama_Operations::snapshot($now+1,$now+2);
+$a=Olama_Assessment::evaluate($quiet,[]);
+verify($a['score']===null && $a['status']!=='Healthy','missing observations cannot produce a green score');
+$checked=current_datetime();
+verify(!Olama_Report::range(['period'=>'custom','from'=>'2026-02-31','to'=>'2026-03-02'],$checked),'invalid dates rejected');
+verify(Olama_Report::range(['period'=>'24h'],$checked)===[$checked->getTimestamp()-86400,$checked->getTimestamp()],'24h report interval');
+$wpdb->query("UPDATE wp_olama_performance_logs SET uri='/sensitive-visitor',user_agent='NO-SHARE',source_key='secretkey'");
+update_option('olama_ops_changes',[[$now-2,'Private marker','','Manual marker']],false);
+$report=Olama_Report::build($now-86400,$now+1);
+$json=wp_json_encode($report);
+verify(!str_contains($json,'sensitive-visitor') && !str_contains($json,'NO-SHARE') && !str_contains($json,'secretkey') && !str_contains($json,'Private marker'),'report omits private fields');
+verify(isset($report['executive_summary']['review'][0]) && !isset($report['exam_groups'][0]['exam_id']) && !empty($report['performance_bottlenecks']),'period advice and private exam grouping');
+verify($report['current']['system_health']['status']==='Critical' && count($report['technical_evidence'])>=3 && !$wpdb->last_error,'complete report with independent evidence');
+update_option('olama_ops_record',1);
+$normal=$quiet;
+$normal['n']=20;
+$normal['db']=30;
+$normal['mysql']=[['Variable_name'=>'Threads_running','Value'=>'1']];
+$normal['host']=['cpu'=>12,'ram'=>42,'queue'=>0];
+$normal['confirmed']=$normal['exam_calls']=4;
+$healthy=Olama_Assessment::evaluate($normal,Olama_Cloudflare::data());
+$stale=Olama_Assessment::evaluate($normal,['status'=>'OK','checked'=>time()-3600,'rows'=>[]]);
+verify($stale['c']['edge']==='Stale' && $stale['status']==='Degraded','stale Cloudflare data flagged');
+verify($healthy['score']===100 && $healthy['status']==='Healthy','full observed coverage');
+$normal['failed']=$normal['write_errors']=1;
+$bad=Olama_Assessment::evaluate($normal,Olama_Cloudflare::data());
+verify($bad['score']<=49 && $bad['status']==='Critical','score capped for critical write failure');
+update_option('olama_ops_mail',1);
+update_option('olama_ops_alerts',[],false);
+$mails=[];
+add_filter('pre_wp_mail',function($unused,$args) use (&$mails){$mails[]=$args;return true;},10,2);
+$live['write_errors']=0;
+Olama_Alerts::check($live,60);
+$live['write_errors']=1;
+Olama_Alerts::check($live,60);
+Olama_Alerts::check($live,60);
+verify(count($mails)===2,'escalation bypasses cooldown and deduplicates');
+$stamp=get_option('olama_ops_alerts')['writes']['first'];
+Olama_Alerts::transition('writes',$stamp,'Acknowledged');
+verify(get_option('olama_ops_alerts')['writes']['state']==='Acknowledged','acknowledgement persists');
+$quiet['confirmed']=1;
+Olama_Alerts::check($quiet,60);
+Olama_Alerts::check($quiet,60);
+verify(get_option('olama_ops_alerts')['writes']['state']==='Recovered' && count($mails)===3,'two observed clean windows send recovery');
+update_option('olama_ops_hour','00:00');
+update_option('olama_ops_daily',1);
+Olama_Alerts::daily();
+Olama_Alerts::daily();
+verify(count(get_option('olama_ops_days'))===1 && count($mails)===4,'daily digest generated once');
 update_option('olama_ops_protect',time()+60);
 add_filter('olama_ops_deferrable_hooks',function(){return ['test_backup'];});
 wp_schedule_single_event(time()-2,'test_backup');
@@ -141,6 +206,8 @@ foreach($rows as $log){ $log=array_intersect_key($log,array_flip(["id","created_
 $now=$wpdb->get_var("SELECT MAX(observed_at) FROM replay_olama_performance_logs WHERE category='Probe'");
 $r=Olama_Operations::snapshot($now-299,$now+1);
 verify(isset($r['signals']['missing'],$r['signals']['probe'],$r['signals']['slow']),'scan and exam delay correlated');
+$assessment=Olama_Assessment::evaluate($r,[]);
+verify(str_contains($assessment['items']['delays']['evidence'],'Cause unconfirmed'),'exam correlation avoids causal claim');
 verify(count(Olama_Diagnostics::context($now))>5,'per-second evidence');
 verify($r['n']>=200 && $r['missing']>=200,'replay morning scan');
 verify($r['attempts']==0 && !$r['failed'] && $r['top'][0]['cpu_ms']===null,'no fabricated CPU or confirmed saves');
