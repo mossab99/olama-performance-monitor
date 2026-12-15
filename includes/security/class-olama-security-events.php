@@ -14,6 +14,10 @@ class Olama_Security_Events {
         $existing = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE fingerprint = %s", $fingerprint), ARRAY_A);
         $reopened = $existing && in_array($existing['status'], array('RESOLVED', 'APPROVED_CHANGE'), true);
         $escalated = $existing && self::rank($data['severity']) > self::rank($existing['severity']);
+        if ($existing && !$reopened && $data['severity']==='WARNING' && $existing['severity']==='CRITICAL'
+            && !empty($existing['new_hash']) && $existing['new_hash']!==$data['new_hash']) {
+            $data['severity']='CRITICAL';
+        }
         $evidence = self::evidence($data['evidence'], $existing, $reopened);
 
         if ($existing) {
@@ -32,6 +36,7 @@ class Olama_Security_Events {
         if ($event && 'CRITICAL' === $data['severity'] && ($reopened || $escalated || !$existing)) {
             do_action('olama_security_critical_event', $event, array('reopened'=>$reopened,'escalated'=>$escalated));
         }
+        if ($event && (!$existing || $reopened)) do_action('olama_new_security_signal',$event['event_type']);
         return $id;
     }
 

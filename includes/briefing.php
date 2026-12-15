@@ -109,9 +109,7 @@ final class Olama_Briefing {
             if (in_array($key,['edge','host'],true) && current_user_can('manage_options')) {
                 $path=$key==='host'?Olama_Operations::host_path():(defined('OLAMA_EDGE_FILE')?OLAMA_EDGE_FILE:dirname(Olama_Operations::host_path()).'/edge.json');
                 echo '<p>Expected on this site · <code>'.esc_html($path).'</code></p>';
-                if (wp_parse_url(home_url(),PHP_URL_HOST)==='lms.olama.online') {
-                    echo '<small>'.($key==='host'?'The main site collector samples a different PHP pool. Configure a separate LMS sampler with its own status port.':'If both sites share a zone, ask the host to provide a read-only copy of the zone snapshot here. Keep the token private.').'</small>';
-                }
+                echo '<small>'.($key==='host'?'Verify the collector file, PHP pool and read permissions. For a shared installation set OLAMA_METRICS_FILE to its existing snapshot.':'Check the zone collector timer and OLAMA_EDGE_FILE. Zone totals may include several hostnames.').'</small>';
             }
             echo '</div><a href="'.esc_url($url).'">'.esc_html($label).' →</a></article>';
         }

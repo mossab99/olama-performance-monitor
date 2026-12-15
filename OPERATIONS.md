@@ -1,4 +1,17 @@
-# Olama Performance Monitor 2.0.1
+# Olama Performance Monitor 2.1.0
+
+## Reviewing a suspected compromise
+
+After upgrading, let a scheduled scan complete or run a Foundation Scan. Open Security Monitor → Overview for the most recent unresolved incident and Incidents for the last ten active timelines and the review queue. Authorization, containment and resolution remain manual. No credentials are changed and no files are moved. Retain independent logs and backups.
+
+A case opens when a ten-minute window contains two different types of risk among plugin installation or discovery, privilege or visibility changes, and a critical MU plugin finding. A newly observed privileged login followed by a plugin install under the same identity also qualifies. Signals in the following ten minutes appear as context. Times are site-local first observations and may reflect one inventory scan or legitimate maintenance. They cannot establish who performed a change. Repeated observation counts are distinct from login attempts. Correlation uses up to 2,000 recent signals in 90 days, links up to 40 records per case and reuses existing critical email delivery through WP-Cron. Older retained findings can generate a new review on upgrade. No historical Simple History log is imported.
+
+Access shows observed privileged sign-ins, failures and password changes for 30 days. Five failures in a calendar minute raise a warning at High severity. Two-Factor enrollment uses the Two-Factor plugin provider API when available. Verify enforcement separately. The visibility check compares database candidates against a WordPress query. Filters limited to a particular admin screen can escape this check. Verify against an independent inventory. Completed scans compare up to 250 recently observed plugin, account and MU findings against prior presence. An item must first be seen absent or without privilege for a return alert. A clean observation never closes a case.
+
+Use the Performance Monitor diagnostic JSON for sharing after review. Its security_review section excludes account and object identifiers. The administrator-only Private security JSON includes numeric actor IDs, object names, recorded hashes and account counts. Protect this file as incident evidence. Both include current checks and up to 100 recent incident summaries across all dates, separate from the selected signal period. Login failures are grouped per privileged account per minute. Neither report is a complete forensic archive.
+
+Known cleanup files are recognized by exact digest. The LoginPress hint checks bounded complete files with an exit header and structured records. Verify the producer before approving any hash. No new baseline is required. A WordPress monitor cannot guarantee detection when WordPress itself is compromised.
+
 
 ## Security review
 

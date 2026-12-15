@@ -4,6 +4,14 @@ defined('ABSPATH') || exit;
 final class Olama_Security_Guidance {
     // Instructions are static so redacted reports never inherit paths or account identifiers.
     const STEPS = [
+        'incident'=>['Investigate coordinated security changes',
+            'Preserve logs and snapshots. Confirm who authorized the deployment and account changes.',
+            'Restrict access and isolate unauthorized components. Review privileged sessions and rotate exposed credentials.',
+            'Verify a clean deployment and review subsequent scans for recurrence.'],
+        'identity'=>['Review privileged sign-ins and visibility',
+            'Compare the database roster with WordPress and confirm sign-ins with the account owner.',
+            'Restrict unauthorized access, revoke sessions and rotate credentials from a trusted device.',
+            'Verify two-factor enrollment and compare a fresh account inventory.'],
         'indicator'=>['Investigate a security indicator',
             'Preserve the file, timestamps and relevant logs. Ask the security lead to compare the match with a trusted release before making changes.',
             'If unexplained, start incident response and check related changes. Do not approve the file.',
@@ -65,6 +73,8 @@ final class Olama_Security_Guidance {
     public static function group($row) {
         $path=$row['object_key'];
         $type=$row['event_type'];
+        if (in_array($type,['security_cluster','artifact_return'],true)) return 'incident';
+        if (in_array($type,['auth_burst','auth_sequence','visibility_gap','factor_missing'],true)) return 'identity';
         if (stripos($row['title'],'known ioc')!==false) return 'indicator';
         if (strpos($type,'symlink')!==false) return 'link';
         if ($type==='executable_upload') return strtolower(basename($path))==='index.php'?'index':'upload';

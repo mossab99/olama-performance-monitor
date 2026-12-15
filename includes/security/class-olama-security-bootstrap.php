@@ -30,6 +30,7 @@ class Olama_Security_Bootstrap {
 
         $this->ready = true;
         Olama_Security_Scheduler::init();
+        Olama_Security_Intelligence::init();
         (new Olama_Security_Observer())->init();
         (new Olama_Security_Notifier())->init();
         Olama_Security_Installer::repair_110_false_positive();

@@ -8,7 +8,10 @@ class Olama_Security_Plugin_Monitor {
     }
     public static function compare() {
         $current=self::inventory();$items=Olama_Security_Baseline::active_items();$initial=(array)get_option(OLAMA_SECURITY_OPTION_INITIAL_REFERENCE,array());$ref=!empty($items)?Olama_Security_Baseline::plugin_reference($items):($initial['plugins']??array('recognized'=>array(),'filesystem'=>array()));
-        foreach(array_diff_key($current['filesystem'],(array)($ref['filesystem']??array())) as $key=>$type){$ioc=Olama_Security_IOC::match_string($key);Olama_Security_Events::record(array('severity'=>$ioc?'CRITICAL':'HIGH','category'=>'plugins','event_type'=>'plugin_filesystem_added','object_type'=>'plugin','object_key'=>$key,'title'=>$ioc?'Known malicious plugin indicator detected':'Unapproved plugin filesystem entry','description'=>'A new top-level entry appeared in the plugins directory.','evidence'=>array('entry_type'=>$type,'ioc'=>$ioc?:'')));}
+        foreach($current['filesystem'] as $key=>$type){
+            $ioc=Olama_Security_IOC::match_string($key);
+            if (!$ioc && isset($ref['filesystem'][$key])) continue;
+            Olama_Security_Events::record(array('severity'=>$ioc?'CRITICAL':'HIGH','category'=>'plugins','event_type'=>'plugin_filesystem_added','object_type'=>'plugin','object_key'=>$key,'title'=>$ioc?'Known malicious plugin indicator detected':'Unapproved plugin filesystem entry','description'=>'A new top-level entry appeared in the plugins directory.','evidence'=>array('entry_type'=>$type,'ioc'=>$ioc?:'')));}
         foreach(array_diff_key((array)($ref['filesystem']??array()),$current['filesystem']) as $key=>$type){Olama_Security_Events::record(array('severity'=>'WARNING','category'=>'plugins','event_type'=>'plugin_filesystem_removed','object_type'=>'plugin','object_key'=>$key,'title'=>'Plugin filesystem entry removed'));}
         return count($current['filesystem']);
     }

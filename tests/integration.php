@@ -61,6 +61,10 @@ foreach(['overview','dashboard','settings','actions','daily','health','cloudflar
  verify(strlen($html)>800 && strpos($html,'Warning:')===false,$tab);
  
 }
+// Admin rendering can outlast the collector's one-minute history window.
+$fixture['time']=time();
+foreach ([15,10,5,0] as $i=>$age) $fixture['history'][$i]['time']=$fixture['time']-$age;
+file_put_contents(OLAMA_METRICS_FILE,json_encode($fixture));
 verify(Olama_Operations::host()['cpu_pressure']===1,'15 second CPU signal');
 verify(Olama_Cloudflare::data()['rows'][0]['requests']===42,'private Cloudflare snapshot');
 unlink(OLAMA_METRICS_FILE);
@@ -192,7 +196,7 @@ wp_schedule_single_event(time()-2,'test_essential');
 verify(!str_contains(json_encode(wp_get_ready_cron_jobs()),'test_backup') && str_contains(json_encode(wp_get_ready_cron_jobs()),'test_essential'),'selective deferral');
 delete_option('olama_ops_protect');
 verify(str_contains(json_encode(wp_get_ready_cron_jobs()),'test_backup'),'automatic resume');
-foreach (['installer','events','health','baseline','admin','service-worker'] as $module) {
+foreach (['installer','events','health','baseline','admin','service-worker','user-monitor','file-monitor','ioc'] as $module) {
  require_once 'includes/security/class-olama-security-'.$module.'.php';
 }
 verify(Olama_Security_Installer::maybe_migrate(),'security schema');
@@ -231,6 +235,7 @@ file_put_contents($testDir.'/logs/test-private.php','reviewed');
 verify(!$approve->invoke($securityAdmin,$event,hash('sha256','different')),'reject mismatched submitted hash');
 verify($approve->invoke($securityAdmin,$event,$fixture['new_hash']),'allow reviewed matching hash');
 remove_filter('upload_dir',$redirectUploads);
+require __DIR__.'/security-replay.php';
 $wpdb->query("CREATE TEMPORARY TABLE replay_olama_performance_logs LIKE wp_olama_performance_logs");
 $wpdb->prefix="replay_";
 if (!getenv("OLAMA_REPLAY_FILE")) exit(0);

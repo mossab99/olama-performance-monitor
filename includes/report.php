@@ -181,12 +181,13 @@ final class Olama_Report {
         $items=$current['items'];
         unset($current['items']);
         return [
-            'report'=>['schema_version'=>'2.0','generated_at'=>$now,'timezone'=>wp_timezone_string(),'period'=>['from'=>$from,'until_exclusive'=>$to],
+            'report'=>['schema_version'=>'2.1','generated_at'=>$now,'timezone'=>wp_timezone_string(),'period'=>['from'=>$from,'until_exclusive'=>$to],
                 'privacy'=>'Anonymized request evidence. No free-text markers, raw URLs, user IDs or IP addresses.'],
             'executive_summary'=>$summary,'historical_comparison'=>$summary['previous'],
             'current'=>['snapshot'=>self::window($live),'system_health'=>$current,'recommended_actions'=>$items,
                 'active_alerts'=>array_filter($alerts,static function($a){return in_array($a['state'],['Active','Acknowledged'],true);}),
-                'collector_status'=>$current['c'],'security_findings'=>$security,'server_health'=>$live['host'],
+                'collector_status'=>$current['c'],'security_findings'=>$security,
+                'security_review'=>$security ? Olama_Security_Intelligence::report($from,$to) : null,'server_health'=>$live['host'],
                 'php_fpm'=>array_intersect_key($live['host'],array_flip(['workers','total','queue','peak_queue'])),
                 'mysql'=>$live['mysql'],'redis'=>$redis,'wordpress'=>['version'=>$wp_version,'php'=>PHP_VERSION,'monitor'=>OLAMA_PERF_VERSION,
                 'object_cache'=>wp_using_ext_object_cache(),'cron_disabled'=>defined('DISABLE_WP_CRON') && DISABLE_WP_CRON],
