@@ -1,1 +1,34 @@
 .olama-security-admin .nav-tab-wrapper{margin-bottom:18px}.olama-security-panel,.olama-security-status,.olama-security-cards article{background:#fff;border:1px solid #dcdcde;border-radius:6px;padding:16px}.olama-security-panel{margin-bottom:18px}.olama-security-status{border-left:5px solid #646970;display:grid;gap:6px;margin-bottom:18px}.olama-security-status strong{font-size:28px}.olama-security-status.is-healthy{border-left-color:#00a32a}.olama-security-status.is-warning,.olama-security-status.is-unknown{border-left-color:#dba617}.olama-security-status.is-critical{border-left-color:#d63638}.olama-security-cards{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:18px}.olama-security-cards article{display:grid;gap:6px}.olama-security-cards strong{font-size:20px}.olama-security-inline{display:inline-block;margin:2px}.security-badge{border-radius:999px;font-size:11px;font-weight:700;padding:4px 7px}.security-badge.is-critical{background:#f8d7da;color:#842029}.security-badge.is-high,.security-badge.is-warning{background:#fff3cd;color:#664d03}.security-badge.is-info{background:#cfe2ff;color:#084298}.olama-security-table{overflow:auto}.olama-security-table pre{max-width:460px;overflow:auto;white-space:pre-wrap}.olama-security-table code{overflow-wrap:anywhere}
+
+/* Guided security reviews */
+.olama-security-admin {--ink:#162e49;--teal:#086b64;--line:#dce4ec;color:var(--ink);max-width:1480px;container-type:inline-size}
+.olama-security-admin .nav-tab-wrapper {display:flex;flex-wrap:wrap;gap:5px;padding:6px;background:white;border:1px solid var(--line);border-radius:12px;margin-top:14px}
+.olama-security-admin .nav-tab {flex:1;text-align:center;margin:0;color:#425971;border:0;background:white;border-radius:8px;padding:10px}
+.olama-security-admin .nav-tab-active {background:var(--ink);color:#fff}
+.olama-security-admin :is(.olama-security-panel,.olama-security-status,.olama-security-cards article) {border-radius:12px;padding:20px}
+.olama-security-admin h2 {font-size:17px;line-height:1.45;color:var(--ink);margin:0 0 10px}
+.olama-security-admin p {line-height:1.55;color:#425971}
+.os-plan ol {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0;list-style:none;counter-reset:guide}
+.os-plan li {padding:14px;border:1px solid var(--line);border-radius:10px;counter-increment:guide}
+.os-plan li::before {content:counter(guide);background:var(--ink);color:white;display:inline-block;width:22px;line-height:22px;text-align:center;border-radius:50%;margin-inline-end:8px}
+.os-plan li a,.os-jump a,.os-row summary,.os-row a {font-weight:600;color:var(--teal);cursor:pointer}
+.os-plan li code {display:block;margin:10px 0;background:#f3f7fb}
+.os-plan p:last-child,.os-steps p {margin-bottom:0}
+.os-plan code,.os-row code,.os-row pre {overflow-wrap:anywhere;white-space:pre-wrap}
+.os-jump {display:flex;gap:8px;flex-wrap:wrap}
+.os-jump a {padding:6px 10px;border-radius:6px;background:#edf7f6;text-decoration:none}
+.os-group {scroll-margin-top:60px}
+.os-group:target {outline:2px solid var(--teal)}
+.os-steps {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;border-radius:10px;padding:16px;background:#f1f6fb}
+.os-steps p {margin-top:4px}
+.os-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(200px,26%);align-items:start;gap:16px;padding:16px 0;border-bottom:1px solid var(--line)}
+.os-row:last-child {border-bottom:0}
+.os-row p {margin:8px 0}
+.os-row .security-badge {display:inline-block;margin-inline-end:6px}
+.os-row details {margin-top:6px}
+.os-row pre {background:#f6f8fb;padding:10px}
+.os-cron {border-inline-start:4px solid #b76d0e}
+@container (max-width: 750px) {
+    .os-steps,.os-row,.os-plan ol {grid-template-columns:minmax(0,1fr)}
+    .os-row {gap:6px}
+}

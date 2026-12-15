@@ -1,4 +1,11 @@
-# Olama Performance Monitor 2.0.0
+# Olama Performance Monitor 2.0.1
+
+## Security review
+
+Security Monitor prioritizes the first 250 open or acknowledged findings by severity and review task. Each group gives a first check, escalation guidance and closure evidence. Observations include repeat scans. Acknowledgment and resolution are workflow labels and never modify a file or an account. Resolving an unchanged condition can lead to a reopened finding. Do not replace the baseline to dismiss unreviewed differences.
+
+Performance Monitor displays a separate security assessment for users with Security Monitor permission. The most urgent security finding can cap the overall score without changing the traffic assessment. The report includes grouped guidance without the object keys. Each WordPress installation uses its own snapshot path by default. Configure an independent PHP-FPM sampler for each pool. A shared zone snapshot covers the whole Cloudflare zone.
+
 
 ## Administrator guide
 

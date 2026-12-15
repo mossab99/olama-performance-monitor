@@ -22,12 +22,19 @@ final class Olama_Assessment {
         ];
     }
 
-    public static function security() {
+    public static function security($include_targets=false) {
         global $wpdb;
         if (!class_exists('Olama_Security_Events') || !current_user_can(apply_filters('olama_security_capability','manage_options'))) return null;
         $table=$wpdb->prefix.'olama_security_events';
         if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($table)))!==$table) return null;
-        return Olama_Security_Events::counts();
+        $counts=Olama_Security_Events::counts();
+        $groups=Olama_Security_Guidance::plan();
+        $counts['plan']=Olama_Security_Guidance::summary($groups);
+        if ($include_targets) {
+            foreach ($groups as $key=>$rows) $counts['plan'][$key]['target']=$rows[0]['object_key'];
+        }
+        if (class_exists('Olama_Security_Health')) $counts['scheduler']=Olama_Security_Health::state();
+        return $counts;
     }
 
     public static function findings($r,$c,$security=null) {
@@ -93,18 +100,29 @@ final class Olama_Assessment {
         }
         foreach (['host'=>'VPS collector','edge'=>'Cloudflare analytics','pool'=>'PHP pool status','recorder'=>'Incident recorder'] as $key=>$title) {
             if ($c[$key]==='Current' || ($key==='pool' && $c['host']!=='Current')) continue;
+            $steps=[
+                'host'=>['Ask the host to check olama-host.service and confirm the site PHP account can read the correct host.json.','Check that the reading is less than 90 seconds old and the pool matches this site.'],
+                'edge'=>['Check olama-edge.timer, then verify this site has read access to the intended zone’s edge.json.','Confirm the latest poll reports OK and a new interval appears within 15 minutes.'],
+                'pool'=>['Confirm the collector targets the PHP-FPM port and status path configured for this site.','Verify the worker count and queue appear on Server health.'],
+                'recorder'=>[$c[$key]==='Off'?'Enable background recording in Settings for continuous checks.':'Open Site Health and check for missed events or loopback errors. Have the host confirm due WordPress jobs run every minute for this site.',
+                    'Refresh after two minutes. The recorder timestamp should advance and stay within 150 seconds of now.'],
+            ];
             $add($key,'Monitoring',in_array($c[$key],['Error','Stale','Delayed'],true)?'High':'Watch',$title.' · '.$c[$key],
-                'This part of the system cannot be assessed.',
-                $key==='recorder'?($c[$key]==='Off'?'Enable background recording in Settings for continuous incident checks.':'Check WP-Cron and confirm the recorder is scheduled.') :
-                    ($key==='edge'?'Check the Cloudflare timer and last successful poll.':'Check the host service, file permissions and local PHP status endpoint.'),
-                'Confirm that a new reading arrives.',['edge'=>'cloudflare','recorder'=>'settings'][$key] ?? 'health');
+                $key==='recorder' && $c['last_check']?'Last recorder check '.wp_date('M j H:i:s',$c['last_check']):'No reliable current reading.',
+                $steps[$key][0],$steps[$key][1],['edge'=>'cloudflare','recorder'=>$c[$key]==='Off'?'settings':'site-health'][$key] ?? 'health');
         }
         if ($r['n'] && $r['db']===null) $add('timing','Database','Info','SQL timing unavailable','Query count alone cannot establish database cost.',
             'If requests are slow, run a short low-rate profile outside exams.','Review the timed rows and disable profiling afterwards.','database');
-        if ($security && ($security['CRITICAL'] || $security['HIGH'] || $security['WARNING'])) {
-            $add('security','Traffic',$security['CRITICAL']?'Critical':($security['HIGH']?'High':'Watch'),'Security findings need review',
-                $security['CRITICAL'].' critical, '.$security['HIGH'].' high and '.$security['WARNING'].' warnings.',
-                'Inspect the evidence in Security Monitor.','Resolve or approve each verified finding there.','security');
+        if (!empty($security['scheduler']['stale'])) {
+            $add('heartbeat','Monitoring','High','Security scans may be delayed','The security heartbeat is overdue.',
+                'Check Site Health for missed jobs and verify the scheduler for this WordPress installation before queuing more scans.',
+                'Confirm the heartbeat advances and the waiting scan completes.','security');
+        }
+        foreach ($security['plan'] ?? [] as $key=>$group) {
+            $level=['CRITICAL'=>'Critical','HIGH'=>'High','WARNING'=>'Watch'][$group['severity']] ?? 'Watch';
+            $add('security_'.$key,'Security',$level,$group['title'].' ('.$group['count'].')',
+                $group['escalate'],$group['action'],$group['verify'],'security');
+            if (isset($group['target'])) $items['security_'.$key]['target']=$group['target'];
         }
         return $items;
     }
@@ -178,6 +196,19 @@ final class Olama_Assessment {
         }
         // Missing SQL timing or idle exams should not conceal a known failure.
         $eligible=$measured>=70 && $coverage['Website'] && $coverage['Monitoring'];
+        if ($security!==null) {
+            $level=0;
+            $reason='';
+            foreach ($items as $item) {
+                if ($item['area']==='Security' && self::RANK[$item['severity']]>$level) {
+                    $level=self::RANK[$item['severity']];
+                    $reason=$item['title'];
+                }
+            }
+            $worst=max($worst,$level);
+            $areas['Security']=['weight'=>0,'deduction'=>0,'reason'=>$reason,'state'=>['No open alerts','Watch','High','Critical'][$level],
+                'detail'=>$security['CRITICAL'].' critical · '.$security['HIGH'].' high'];
+        }
         $score=$eligible ? (int)round(100-$total) : null;
         if ($score!==null) $score=min($score,[100,89,74,49][$worst]);
         if ($worst===3 || ($score!==null && $score<50)) $status='Critical';

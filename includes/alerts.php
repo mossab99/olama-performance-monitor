@@ -3,6 +3,7 @@ defined('ABSPATH') || exit;
 
 final class Olama_Alerts {
     public static function link($tab='actions') {
+        if ($tab==='site-health') return admin_url('site-health.php');
         return admin_url($tab==='security'?'admin.php?page=olama-security-monitor':'admin.php?page=olama-performance-monitor&tab='.$tab);
     }
 

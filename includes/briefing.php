@@ -13,7 +13,7 @@ final class Olama_Briefing {
     }
 
     public static function review($r) {
-        return Olama_Assessment::evaluate($r,Olama_Cloudflare::data(),Olama_Assessment::security(),get_option('olama_ops_alerts',[]));
+        return Olama_Assessment::evaluate($r,Olama_Cloudflare::data(),Olama_Assessment::security(true),get_option('olama_ops_alerts',[]));
     }
 
     public static function headline($a,$exam=false) {
@@ -38,7 +38,7 @@ final class Olama_Briefing {
 
     public static function overview($a) {
         self::headline($a);
-        $urls=['Exams'=>'exams','Website'=>'dashboard','Server'=>'health','Database'=>'database','Traffic'=>'traffic','Monitoring'=>'settings'];
+        $urls=['Exams'=>'exams','Website'=>'dashboard','Server'=>'health','Database'=>'database','Traffic'=>'traffic','Monitoring'=>'settings','Security'=>'security'];
         echo '<div class="ob-areas">';
         foreach ($a['areas'] as $area=>$v) {
             $tone=['Normal'=>'good','Watch'=>'check','High'=>'urgent','Critical'=>'urgent'][$v['state']] ?? 'neutral';
@@ -46,9 +46,10 @@ final class Olama_Briefing {
         }
         echo '</div><section><div class="ob-title"><h2>What needs attention</h2><a href="'.esc_url(Olama_Alerts::link()).'">Action Center ('.count($a['items']).')</a></div>';
         self::cards(array_slice($a['items'],0,3,true));
+        if (count($a['items'])>3) echo '<p><a href="'.esc_url(Olama_Alerts::link()).'">See all '.count($a['items']).' checks and next steps →</a></p>';
         echo '</section>';
         self::period(time()-DAY_IN_SECONDS,time(),'Last 24 hours');
-        echo '<details class="ob-explain"><summary>How we assessed the system</summary><p>Coverage is the weight of areas with usable evidence. An idle exam or missing SQL timing lowers confidence. A score needs 70% coverage, recent requests and a current recorder. Only the strongest signal in each area deducts points. Critical, high and watch signals cap the score at 49, 74 and 89.</p>';
+        echo '<details class="ob-explain"><summary>How we assessed the system</summary><p>Coverage is the weight of areas with usable evidence. An idle exam or missing SQL timing lowers confidence. A score needs 70% coverage, recent requests and a current recorder. Only the strongest signal in each area deducts points. Security findings can cap the score independently of traffic. Critical, high and watch signals cap the score at 49, 74 and 89.</p>';
         $rows=[];
         foreach ($a['areas'] as $area=>$v) $rows[]=[$area,$v['weight'],$v['state'],$v['deduction'],$v['reason']];
         Olama_Overview::table(['Area','Weight','Status','Points lost','Main signal'],$rows);
@@ -81,6 +82,7 @@ final class Olama_Briefing {
             $alert=$alerts[$key] ?? null;
             $tone=['Info'=>'neutral','Watch'=>'check','High'=>'urgent','Critical'=>'urgent'][$i['severity']];
             echo '<article class="ob-item ob-'.$tone.'"><span class="ob-priority">'.esc_html($i['severity']).'</span><div><h3>'.esc_html($i['title']).'</h3>';
+            if (isset($i['target'])) echo '<p>Start with <code>'.esc_html($i['target']).'</code></p>';
             echo '<p>'.esc_html($i['action']).'</p>';
             if (!empty($i['recheck'])) echo '<small>Awaiting fresh evidence to confirm recovery.</small> ';
             if (isset($i['state'])) echo '<small>'.esc_html($i['state']).'</small> ';
@@ -96,7 +98,22 @@ final class Olama_Briefing {
                     }
                 }
             }
-            echo '</div><a href="'.esc_url(Olama_Alerts::link($i['tab'])).'">Inspect →</a></article>';
+            $url=Olama_Alerts::link($i['tab']);
+            $label=['database'=>'View query timing','exams'=>'Review writes','site-health'=>'Open Site Health','settings'=>'Open settings',
+                'health'=>'View server','traffic'=>'Review traffic','cloudflare'=>'View polls','incidents'=>'Open timeline','security'=>'Check scans',
+                'dashboard'=>'Open report','compare'=>'Compare sessions'][$i['tab']] ?? 'View details';
+            if (strpos($key,'security_')===0) {
+                $url=Olama_Security_Guidance::url(substr($key,9));
+                $label='Review findings';
+            }
+            if (in_array($key,['edge','host'],true) && current_user_can('manage_options')) {
+                $path=$key==='host'?Olama_Operations::host_path():(defined('OLAMA_EDGE_FILE')?OLAMA_EDGE_FILE:dirname(Olama_Operations::host_path()).'/edge.json');
+                echo '<p>Expected on this site · <code>'.esc_html($path).'</code></p>';
+                if (wp_parse_url(home_url(),PHP_URL_HOST)==='lms.olama.online') {
+                    echo '<small>'.($key==='host'?'The main site collector samples a different PHP pool. Configure a separate LMS sampler with its own status port.':'If both sites share a zone, ask the host to provide a read-only copy of the zone snapshot here. Keep the token private.').'</small>';
+                }
+            }
+            echo '</div><a href="'.esc_url($url).'">'.esc_html($label).' →</a></article>';
         }
     }
 

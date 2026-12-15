@@ -192,6 +192,45 @@ wp_schedule_single_event(time()-2,'test_essential');
 verify(!str_contains(json_encode(wp_get_ready_cron_jobs()),'test_backup') && str_contains(json_encode(wp_get_ready_cron_jobs()),'test_essential'),'selective deferral');
 delete_option('olama_ops_protect');
 verify(str_contains(json_encode(wp_get_ready_cron_jobs()),'test_backup'),'automatic resume');
+foreach (['installer','events','health','baseline','admin','service-worker'] as $module) {
+ require_once 'includes/security/class-olama-security-'.$module.'.php';
+}
+verify(Olama_Security_Installer::maybe_migrate(),'security schema');
+$wpdb->query("DELETE FROM wp_olama_security_events");
+$fixture=['severity'=>'CRITICAL','category'=>'uploads','event_type'=>'executable_upload','object_key'=>'logs/test-private.php','title'=>'Old finding','new_hash'=>hash('sha256','reviewed')];
+$event=Olama_Security_Events::record($fixture);
+Olama_Security_Events::record(['title'=>'Executable upload']+$fixture);
+verify(Olama_Security_Events::get($event)['title']==='Executable upload','repeat observation refreshes title');
+Olama_Security_Events::record(['category'=>'users','object_key'=>'11541','event_type'=>'privileged_user_added','title'=>'New privileged user']+$fixture);
+Olama_Security_Events::record(['category'=>'files','object_key'=>'mu-plugins/runtime-loader.php','event_type'=>'critical_file_integrity','title'=>'Unknown loader']+$fixture);
+Olama_Security_Events::record(['category'=>'service_worker','object_key'=>'/nochain-sw.js','event_type'=>'service_worker_integrity','title'=>'Changed service worker']+$fixture);
+$security=Olama_Assessment::security();
+verify(array_keys($security['plan'])===['upload','mu','access','worker'],'security plan orders review groups');
+verify(!str_contains(wp_json_encode($security),'test-private.php'),'security summary excludes object keys');
+$review=Olama_Assessment::evaluate($normal,Olama_Cloudflare::data(),$security);
+verify($review['areas']['Security']['state']==='Critical' && $review['areas']['Traffic']['state']==='Normal','security separate from traffic');
+$visible=Olama_Briefing::review($normal);
+verify($visible['items']['security_upload']['target']==='logs/test-private.php','authorized dashboard shows first affected object');
+verify(!str_contains(wp_json_encode(Olama_Report::build(time()-86400,time()+1)),'test-private.php'),'private target omitted from full report');
+$securityAdmin=new Olama_Security_Admin();
+foreach (['overview','findings'] as $tab) {
+ $_GET['tab']=$tab;
+ ob_start(); $securityAdmin->render(); $html=ob_get_clean();
+ verify(str_contains($html,'review-upload') && str_contains($html,'inspect a copy as text'),'guided security '.$tab);
+ verify(!$wpdb->last_error && !str_contains($html,'Warning:'),'clean security '.$tab);
+}
+$wpdb->query("INSERT INTO wp_olama_security_baselines (name,created_at,is_active,baseline_version) VALUES('Test',NOW(),1,'2.0.1')");
+$testDir=$content.'/private-upload-test';
+mkdir($testDir.'/logs',0700,true);
+$redirectUploads=static function($paths) use ($testDir){$paths['basedir']=$testDir;return $paths;};
+add_filter('upload_dir',$redirectUploads);
+$approve=new ReflectionMethod($securityAdmin,'approve_upload');
+file_put_contents($testDir.'/logs/test-private.php','changed');
+verify(!$approve->invoke($securityAdmin,$event,$fixture['new_hash']),'reject upload changed since review');
+file_put_contents($testDir.'/logs/test-private.php','reviewed');
+verify(!$approve->invoke($securityAdmin,$event,hash('sha256','different')),'reject mismatched submitted hash');
+verify($approve->invoke($securityAdmin,$event,$fixture['new_hash']),'allow reviewed matching hash');
+remove_filter('upload_dir',$redirectUploads);
 $wpdb->query("CREATE TEMPORARY TABLE replay_olama_performance_logs LIKE wp_olama_performance_logs");
 $wpdb->prefix="replay_";
 if (!getenv("OLAMA_REPLAY_FILE")) exit(0);

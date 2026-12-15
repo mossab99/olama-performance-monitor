@@ -703,3 +703,10 @@
     .ob-score {text-align:start}
     .ob-item > div {flex-basis:100%; order:3}
 }
+.olama-perf-admin .ob-item code {overflow-wrap:anywhere}
+@container (min-width: 1100px) {
+    .ob-areas:has(> :nth-child(7)) {grid-template-columns:repeat(7,minmax(0,1fr))}
+}
+@container (min-width: 521px) and (max-width: 1099px) {
+    .ob-areas:has(> :nth-child(7)) {grid-template-columns:repeat(4,minmax(0,1fr))}
+}

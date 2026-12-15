@@ -18,7 +18,7 @@ class Olama_Security_Events {
 
         if ($existing) {
             $status = $reopened || $escalated ? 'OPEN' : $existing['status'];
-            $wpdb->query($wpdb->prepare("UPDATE {$table} SET updated_at=%s,last_seen=%s,occurrence_count=occurrence_count+1,severity=%s,status=%s,resolved_at=%s,evidence=%s,old_hash=%s,new_hash=%s WHERE fingerprint=%s", $now, $now, $data['severity'], $status, null, $evidence, $data['old_hash'], $data['new_hash'], $fingerprint));
+            $wpdb->query($wpdb->prepare("UPDATE {$table} SET updated_at=%s,last_seen=%s,occurrence_count=occurrence_count+1,severity=%s,title=%s,status=%s,resolved_at=%s,evidence=%s,old_hash=%s,new_hash=%s WHERE fingerprint=%s", $now, $now, $data['severity'], sanitize_text_field($data['title']), $status, null, $evidence, $data['old_hash'], $data['new_hash'], $fingerprint));
             $id = (int) $existing['id'];
         } else {
             $wpdb->insert($table, array('created_at'=>$now,'updated_at'=>$now,'severity'=>$data['severity'],'category'=>sanitize_key($data['category']),'event_type'=>sanitize_key($data['event_type']),'object_type'=>sanitize_key($data['object_type']),'object_key'=>self::normalize_key($data['object_key']),'title'=>sanitize_text_field($data['title']),'description'=>sanitize_textarea_field($data['description']),'fingerprint'=>$fingerprint,'old_hash'=>$data['old_hash'],'new_hash'=>$data['new_hash'],'status'=>'OPEN','first_seen'=>$now,'last_seen'=>$now,'occurrence_count'=>1,'actor_user_id'=>$data['actor_user_id'] ? absint($data['actor_user_id']) : null,'masked_ip'=>self::request_ip(),'evidence'=>$evidence), array('%s','%s','%s','%s','%s','%s','%s','%s','%s','%s','%s','%s','%s','%s','%s','%d','%d','%s','%s'));

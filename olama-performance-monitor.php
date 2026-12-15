@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Olama Performance Monitor
  * Description: Controlled performance diagnostics and always-observing security integrity monitoring for WordPress.
- * Version: 2.0.0
+ * Version: 2.0.1
  * Author: Olama
  * Text Domain: olama-performance-monitor
  */
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('OLAMA_PERF_VERSION', '2.0.0');
+define('OLAMA_PERF_VERSION', '2.0.1');
 define('OLAMA_PERF_FILE', __FILE__);
 define('OLAMA_PERF_DIR', plugin_dir_path(__FILE__));
 define('OLAMA_PERF_URL', plugin_dir_url(__FILE__));
@@ -30,6 +30,7 @@ require_once OLAMA_PERF_DIR . 'includes/security/class-olama-security-bootstrap.
 require_once OLAMA_PERF_DIR . 'includes/diagnostics.php';
 require_once OLAMA_PERF_DIR . 'includes/insights.php';
 require_once OLAMA_PERF_DIR . 'includes/cloudflare.php';
+require_once OLAMA_PERF_DIR . 'includes/security/guidance.php';
 require_once OLAMA_PERF_DIR . 'includes/assessment.php';
 require_once OLAMA_PERF_DIR . 'includes/alerts.php';
 require_once OLAMA_PERF_DIR . 'includes/report.php';
