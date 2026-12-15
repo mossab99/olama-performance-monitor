@@ -63,3 +63,20 @@ verify($intel::report($start-500,time()+1,true)===null && $intel::report($start-
 remove_filter('olama_security_capability',$deny);
 remove_action('shutdown',[$intel,'correlate']);
 
+$at=strtotime('2026-11-17 23:35:00 UTC');
+verify(Olama_Security_History::read($at-1800,$at+1800)['status']==='unavailable','optional history unavailable');
+require __DIR__.'/history-fixture.php';
+$tz=get_option('timezone_string');
+update_option('timezone_string','Asia/Amman');
+$sh=Olama_Security_History::read($at-1800,$at+1800,true);
+verify($sh['more'] && $sh['events'][0]['time']==='2026-11-18 02:35:28','history time and pagination');
+verify($sh['events'][0]['actor']===1 && $sh['events'][0]['target']===11542 && $sh['events'][1]['uploaded'] && $sh['events'][2]['target']===1,'history distinguishes actor and affected account');
+$redacted=$intel::report($at-1800,$at+1800)['simple_history'];
+verify(!str_contains(json_encode($sh),'PRIVATE') && array_keys($redacted['events'][0])===['time','type'],'history context redaction');
+$_GET['history_at']='2026-11-18T02:35';
+ob_start(); Olama_Security_History::render(); $html=ob_get_clean();
+verify(str_contains($html,'User #11542') && str_contains($html,'Actor #1') && !str_contains($html,'PRIVATE'),'history review rendering');
+unset($_GET['history_at']);
+update_option('timezone_string',$tz);
+Simple_History\Helpers::$allowed=false;
+verify(!Olama_Security_History::read($at-1800,$at+1800,true)['events'],'history permissions respected');

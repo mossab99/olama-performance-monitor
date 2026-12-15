@@ -1,6 +1,6 @@
 # Olama Performance Monitor
 
-See [2.1.0 setup and incident monitoring](OPERATIONS.md) for deployment, exam integration, sampling and host collector configuration.
+See [2.1.1 setup and incident monitoring](OPERATIONS.md) for deployment, exam integration, sampling and host collector configuration.
 
 Production WordPress diagnostics with two independent subsystems: the existing opt-in Performance Monitor and the always-observing OLAMA Security Monitor foundation.
 

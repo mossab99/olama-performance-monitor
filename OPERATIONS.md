@@ -1,4 +1,10 @@
-# Olama Performance Monitor 2.1.0
+# Olama Performance Monitor 2.1.1
+
+## Simple History evidence
+
+In Security Monitor → Incidents, select a local time or follow the link from a case. The optional integration queries Simple History on demand for the surrounding hour. Each page displays up to 100 retained sign-in, user, role and plugin events. Recorded actor and target IDs have different meanings. An unknown actor on a failed login is expected. For incident response preserve the original logs independently before they expire.
+
+The viewer requires monitor access, manage_options and permission to view Simple History. The connector targets the Simple History 5.38.0 Log_Query API. It never installs plugins, modifies source events or copies them into the findings database. This evidence supplements existing detections and does not trigger new alerts. The JSON simple_history section returns up to 100 of the most recent matching events in the export period. Check status and more for availability and pagination. The shared report includes only event times and kinds. Private exports include numeric references, plugin slugs and administrator role changes where recorded.
 
 ## Reviewing a suspected compromise
 

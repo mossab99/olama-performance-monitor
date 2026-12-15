@@ -265,6 +265,7 @@ final class Olama_Security_Intelligence {
             'timeline_truncated'=>$cut,'latest_incidents_all_dates'=>$incidents,'incident_limit'=>100,
             'access_now'=>['privileged'=>count($accounts),'visibility_gaps'=>count(array_filter($accounts,static function($a){return !$a['visible'];})),
                 'two_factor'=>array_count_values(array_column($accounts,'factor'))]];
+        $out['simple_history']=Olama_Security_History::read($from,$to,$private);
         if ($private) $out['accounts']=$accounts;
         return $out;
     }
@@ -300,8 +301,14 @@ final class Olama_Security_Intelligence {
             foreach ($events as $row) {
                 echo '<div class="os-signal"><time>'.esc_html($row['first_seen']).'</time><span>'.esc_html(self::LABELS[$row['event_type']]??'Event').' <code>'.esc_html($row['object_key']).'</code></span><strong>'.esc_html(self::state($row)).'</strong></div>';
             }
-            echo '</details><p>Current checks describe individual items. Confirm recovery independently.</p></section>';
+            echo '</details><p>Current checks describe individual items. Confirm recovery independently.</p>';
+            if (!empty($data['start']) && current_user_can('manage_options')) {
+                $date=str_replace(' ','T',substr($data['start'],0,16));
+                echo '<a class="button" href="'.esc_url(Olama_Security_History::url($date)).'">Review this hour in Simple History</a>';
+            }
+            echo '</section>';
         }
+        if ($full) Olama_Security_History::render();
         if (!$full) {
             $accounts=self::access();
             $unknown=count(array_filter($accounts,static function($a){return $a['factor']!=='Enrolled';}));
