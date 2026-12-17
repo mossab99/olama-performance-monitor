@@ -127,3 +127,8 @@ The protection button appears only after a site developer approves specific none
 ## Test harness
 
 Run php tests/integration.php from the local checkout with WordPress core and the sibling exam engine available. Use only a disposable MariaDB database named opmtest on loopback port 43981. Set OLAMA_DISPOSABLE_DB=opmtest and OLAMA_TEST_PASSWORD for the test account. The script creates WordPress tables and changes test options. Optionally set OLAMA_REPLAY_FILE to a December 13 export including the scan and slow autosaves. No student records or fixture are packaged. Grading is stubbed. This is a functional test, not a concurrency benchmark.
+
+
+## Login performance
+
+The overview summarizes up to 2,000 login profiles over 48 hours. Typical and P95 times are milliseconds. Hourly, exam and network rows overlap. Unknown network classifications are excluded from school and external breakdowns. The display reports observed requests, not a count of unique people. No new database columns are needed. The login listener runs only during active capture or background recording. Missing samples are shown explicitly. Older profiles can lack network and overlap data. Restore the previous monitor checkout to roll back independently.

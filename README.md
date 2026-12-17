@@ -1,5 +1,9 @@
 # Olama Performance Monitor
 
+## 2.2.0-beta.1
+
+Overview includes sampled sign-in timing and outcomes when Olama Login supplies metrics. See OPERATIONS.md for coverage and rollback.
+
 See [2.1.1 setup and incident monitoring](OPERATIONS.md) for deployment, exam integration, sampling and host collector configuration.
 
 Production WordPress diagnostics with two independent subsystems: the existing opt-in Performance Monitor and the always-observing OLAMA Security Monitor foundation.
