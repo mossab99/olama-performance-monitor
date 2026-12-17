@@ -19,6 +19,7 @@ final class Olama_Security_Intelligence {
     public static function init() {
         add_action('wp_login_failed',[self::class,'failed']);
         add_action('wp_login',[self::class,'login'],10,2);
+        add_action('two_factor_user_authenticated',[self::class,'verified_login']);
         add_action('after_password_reset',[self::class,'changed']);
         add_action('profile_update',static function($id,$before){
             $after=get_userdata($id);
@@ -54,6 +55,14 @@ final class Olama_Security_Intelligence {
     }
 
     public static function login($name,$user) {
+        // Two-Factor fires wp_login before challenging and suppresses cookies.
+        if (has_filter('send_auth_cookies','__return_false') !== false &&
+            is_callable(['Two_Factor_Core','is_user_using_two_factor']) &&
+            Two_Factor_Core::is_user_using_two_factor($user)) return;
+        self::verified_login($user);
+    }
+
+    public static function verified_login($user) {
         if (!Olama_Security_User_Monitor::is_privileged($user)) return;
         self::signal('auth_success',$user->ID,'INFO',wp_generate_uuid4(),['actor_user_id'=>$user->ID]);
         global $wpdb;

@@ -11,6 +11,18 @@ class Olama_Performance_Monitor_Logger {
     private $cpu_start;
     private $exam = array();
     private $sampled = false;
+    private $login_metrics = array();
+
+    public function login_metrics($metrics) {
+        if (!is_array($metrics)) {
+            return;
+        }
+        // Keep request diagnostics free of user identifiers and arbitrary context.
+        $this->login_metrics = array_intersect_key($metrics, array_flip(array(
+            'kind', 'request', 'exam', 'mfa_required', 'mfa_completed', 'throttled',
+            'duration', 'cpu_ms', 'queries', 'sql_ms', 'peak_bytes', 'http_count', 'stages',
+        )));
+    }
 
     public function exam_write($kind, $exam, $attempt, $result) {
         $this->exam = array(
@@ -47,6 +59,7 @@ class Olama_Performance_Monitor_Logger {
         }
 
         Olama_Diagnostics::begin();
+        add_action('olama_login_performance_metrics', array($this, 'login_metrics'));
         add_action('olama_exam_write_result', array($this, 'exam_write'), 10, 4);
         $this->cpu_start = $this->read_cpu_us();
         add_filter('rest_pre_serve_request', array($this, 'record_rest_handler'), PHP_INT_MAX, 3);
@@ -152,6 +165,11 @@ class Olama_Performance_Monitor_Logger {
         $db_ms = defined('SAVEQUERIES') && SAVEQUERIES && isset($wpdb->queries)
             ? round(array_sum(array_column($wpdb->queries, 1)) * 1000, 2) : null;
         $profile=Olama_Diagnostics::profile($db_ms===null?null:$wpdb->queries);
+        if ($this->login_metrics) {
+            $details = $profile ? json_decode($profile, true) : array();
+            $details['login'] = $this->login_metrics;
+            $profile = wp_json_encode($details);
+        }
         $ip=$this->client_ip();
         $country=$this->trusted_edge()?strtoupper($this->safe_server_value('HTTP_CF_IPCOUNTRY',2)):'';
         $wpdb->insert(
