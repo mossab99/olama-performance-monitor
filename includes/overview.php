@@ -1,6 +1,7 @@
 <?php
 defined('ABSPATH') || exit;
 
+require_once __DIR__.'/login-summary.php';
 class Olama_Overview {
     public static function boot() {
         add_action('wp_ajax_olama_ops_live',function () {
@@ -62,6 +63,7 @@ class Olama_Overview {
     public static function render($tab) {
         $nonce=wp_create_nonce('olama_ops');
         echo '<div class="opm">';
+        if ($tab==='overview') Olama_Login_Summary::render();
         if ($tab==='incidents') {
             echo '<p><a class="button" href="'.esc_url(admin_url('admin-post.php?action=olama_ops_report&_ajax_nonce='.$nonce)).'">Download incident history · JSON</a></p>';
             $list=get_option('olama_ops_incidents',[]);

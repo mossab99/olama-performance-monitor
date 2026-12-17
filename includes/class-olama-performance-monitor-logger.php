@@ -19,7 +19,7 @@ class Olama_Performance_Monitor_Logger {
         }
         // Keep request diagnostics free of user identifiers and arbitrary context.
         $this->login_metrics = array_intersect_key($metrics, array_flip(array(
-            'kind', 'request', 'exam', 'mfa_required', 'mfa_completed', 'throttled',
+            'kind', 'request', 'exam', 'network_class', 'start_ms', 'mfa_required', 'mfa_completed', 'throttled',
             'duration', 'cpu_ms', 'queries', 'sql_ms', 'peak_bytes', 'http_count', 'stages',
         )));
     }

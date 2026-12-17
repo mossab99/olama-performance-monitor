@@ -74,6 +74,7 @@ final class Olama_Security_Guidance {
         $path=$row['object_key'];
         $type=$row['event_type'];
         if (in_array($type,['security_cluster','artifact_return'],true)) return 'incident';
+        if (strpos($type,'ol_login_')===0) return 'identity';
         if (in_array($type,['auth_burst','auth_sequence','visibility_gap','factor_missing'],true)) return 'identity';
         if (stripos($row['title'],'known ioc')!==false) return 'indicator';
         if (strpos($type,'symlink')!==false) return 'link';
