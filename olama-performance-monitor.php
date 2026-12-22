@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Olama Performance Monitor
  * Description: Controlled performance diagnostics and always-observing security integrity monitoring for WordPress.
- * Version: 2.2.0-beta.1
+ * Version: 2.2.0-beta.2
  * Author: Olama
  * Text Domain: olama-performance-monitor
  */
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('OLAMA_PERF_VERSION', '2.2.0-beta.1');
+define('OLAMA_PERF_VERSION', '2.2.0-beta.2');
 define('OLAMA_PERF_FILE', __FILE__);
 define('OLAMA_PERF_DIR', plugin_dir_path(__FILE__));
 define('OLAMA_PERF_URL', plugin_dir_url(__FILE__));
@@ -34,6 +34,9 @@ require_once OLAMA_PERF_DIR . 'includes/security/guidance.php';
 require_once OLAMA_PERF_DIR . 'includes/security/history.php';
 require_once OLAMA_PERF_DIR . 'includes/security/intelligence.php';
 require_once OLAMA_PERF_DIR . 'includes/assessment.php';
+require_once OLAMA_PERF_DIR . 'includes/recorder.php';
+require_once OLAMA_PERF_DIR . 'includes/notifications.php';
+require_once OLAMA_PERF_DIR . 'includes/notification-admin.php';
 require_once OLAMA_PERF_DIR . 'includes/alerts.php';
 require_once OLAMA_PERF_DIR . 'includes/report.php';
 require_once OLAMA_PERF_DIR . 'includes/briefing.php';
@@ -43,6 +46,8 @@ require_once OLAMA_PERF_DIR . 'includes/overview.php';
 Olama_Operations::boot();
 
 register_activation_hook(__FILE__, array('Olama_Performance_Monitor_Activator', 'activate'));
+
+register_activation_hook(__FILE__, ['Olama_Operations','setup']);
 
 function olama_security_monitor_activate() {
     require_once OLAMA_PERF_DIR . 'includes/security/class-olama-security-bootstrap.php';
@@ -85,6 +90,7 @@ function olama_performance_monitor_uninstall() {
     $wpdb->query("DROP TABLE IF EXISTS `{$wpdb->prefix}olama_performance_logs`");
     $wpdb->query("DROP TABLE IF EXISTS `{$wpdb->prefix}olama_performance_module_rules`");
     Olama_Operations::disable();
+    $wpdb->query("DROP TABLE IF EXISTS `{$wpdb->prefix}olama_monitor_mail`");
     foreach (Olama_Operations::OPTIONS as $key) {
         delete_option('olama_ops_' . $key);
     }

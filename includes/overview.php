@@ -40,13 +40,11 @@ class Olama_Overview {
         echo '<div class="opm-toggles">';
         foreach ([
             'record'=>['Background recording','Keep exam requests, login and XML-RPC traffic, 404s, server errors and a sample of other traffic between captures.'],
-            'mail'=>['Incident emails','Email the administrator about critical failures, persistent high-priority issues and recoveries.'],
         ] as $key=>[$name,$description]) {
             echo '<label class="opm-toggle"><span><strong>'.esc_html($name).'</strong>'.esc_html($description).'</span>';
             echo '<input type="checkbox" role="switch" name="'.$key.'" '.checked(1,get_option('olama_ops_'.$key),false).'><i aria-hidden="true"></i></label>';
         }
         echo '</div>';
-        echo '<p><label><input type="checkbox" name="daily" '.checked(1,get_option('olama_ops_daily'),false).'> Email daily review to the WordPress administrator</label> · <label>Review time <input type="time" name="digest_hour" value="'.esc_attr(get_option('olama_ops_hour','18:00')).'"> '.esc_html(wp_timezone_string()).'</label></p>';
         Olama_Diagnostics::fields();
         echo '<div class="opm-save"><button class="button button-primary">Save monitoring preferences</button></div></form></section>';
         $jobs=Olama_Operations::deferred();
@@ -217,7 +215,7 @@ class Olama_Overview {
                     if ($job!==Olama_Operations::JOB) $jobs[]=wp_date('H:i',$time).' · '.$job;
                 }
             }
-            $last=get_option('olama_ops_cursor',0);
+            $last=get_option('olama_ops_regular',get_option('olama_ops_cursor',0));
             echo '<section><h2>Exam readiness</h2>';
             self::table(['Check','Observation'],[
                 ['Host collector',$h?'Updated '.wp_date('H:i:s',$h['time']):'Missing or stale'],
@@ -225,7 +223,7 @@ class Olama_Overview {
                 ['PHP queue',$h['queue'] ?? null],
                 ['Database round trip',$ping?$ms.' ms':'Failed'],
                 ['Persistent object cache',wp_using_ext_object_cache()?'Active':'Inactive'],
-                ['Incident recorder',!$running && !get_option('olama_ops_record')?'Idle':($last?($now-$last>150?'Delayed · ':'Last check · ').wp_date('H:i:s',$last):'Waiting for WP-Cron')],
+                ['Incident recorder',!$running && !get_option('olama_ops_record')?'Idle':($last?($now-$last>Olama_Recorder::LATE?'Delayed · ':'Last check · ').wp_date('H:i:s',$last):'Waiting for WP-Cron')],
                 ['Logger preparation · excludes insert',isset($r['overhead'])?$r['overhead'].' ms':null],
                 ['Scheduled or overdue · next 15 min',implode(', ',array_slice($jobs,0,8)) ?: 'None']
             ]);

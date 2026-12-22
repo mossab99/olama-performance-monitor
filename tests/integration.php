@@ -44,15 +44,22 @@ wp_installing(false);
 $_GET['page']='olama-performance-monitor';
 add_filter('user_has_cap',function($all){return ['olama_access_tools'=>true,'manage_options'=>true,'read'=>true]+$all;});
 require 'olama-performance-monitor.php';
+if (getenv('OPM_MAIL_WORKER')) {
+    add_filter('pre_wp_mail','__return_true');
+    $key='worker-'.getenv('OPM_MAIL_WORKER');
+    Olama_Notifications::submit($key,'Critical','Opened',$key,'Concurrent test','Fixture');
+    exit;
+}
 Olama_Operations::install();
 $wpdb->query("INSERT INTO wp_olama_performance_logs (created_at,request_type,module,method) VALUES(NOW(),'ajax','MigrationCheck','GET')");
-$wpdb->query('ALTER TABLE wp_olama_performance_logs DROP COLUMN category,DROP COLUMN country,DROP COLUMN profile,DROP COLUMN source_key');
+$wpdb->query('ALTER TABLE wp_olama_performance_logs ALGORITHM=COPY, DROP COLUMN category,DROP COLUMN country,DROP COLUMN profile,DROP COLUMN source_key');
 update_option('olama_perf_schema_version',3);
 Olama_Operations::install();
 verify($wpdb->get_var("SELECT COUNT(*) FROM wp_olama_performance_logs WHERE module='MigrationCheck' AND profile IS NULL")>0,'v3 log preserved on upgrade');
 function verify($x,$msg){if(!$x)throw new RuntimeException($msg); echo "PASS $msg\n";}
 $wpdb->query("DELETE FROM wp_olama_performance_logs");
-foreach (['incidents','cursor','history','protect','trends','limits','daily','alerts','seen','notifications','digest_date','hour','days','record','mail'] as $key) delete_option('olama_ops_'.$key);
+foreach (['incidents','cursor','history','protect','trends','limits','daily','alerts','seen','notifications','digest_date','hour','days','record','mail','regular','runtime','transitions','pause','policy'] as $key) delete_option('olama_ops_'.$key);
+$wpdb->query('DELETE FROM wp_olama_monitor_mail');
 verify(get_option('olama_perf_schema_version')==4,'schema');
 $admin=new Olama_Performance_Monitor_Admin(new Olama_Performance_Monitor_Classifier());
 foreach(['overview','dashboard','settings','actions','daily','health','cloudflare','database','compare','traffic','exams','incidents','rules','unknown'] as $tab){
@@ -76,10 +83,12 @@ verify(!str_contains($profile,'SECRET') && json_decode($profile,true)['duplicate
 verify(Olama_Diagnostics::category('//wp//xmlrpc.php','',200)==='XML-RPC','repeated slash XML-RPC');
 require '../olama-exam-engine/includes/class-exam-engine.php';
 class Olama_Exam_Manager {static function get_exam($id){return (object)['duration_minutes'=>10];} static function is_direct($e){return false;}}
-class Olama_Exam_Grader {static function grade($id){return ['graded'=>true];}}
+class Olama_Exam_Grader {static function valid_answer(...$args){return true;} static function has_answer($a){return $a!==null;} static function grade($id){return ['graded'=>true];}}
 function olama_exam_translate($s){return $s;}
 $wpdb->query("CREATE TEMPORARY TABLE wp_olama_exam_attempts(id INT PRIMARY KEY,exam_id INT,submitted_at datetime NULL,submit_type varchar(30),exam_type varchar(20),started_at datetime, answers_json text, save_token varchar(32), grade_due datetime NULL)");
 $wpdb->query("INSERT INTO wp_olama_exam_attempts VALUES(1,2,NULL,'','normal',NOW(),'{}','',NULL)");
+$wpdb->query("ALTER TABLE wp_olama_exam_attempts ADD questions_snapshot_json TEXT, ADD question_count INT, ADD saved_count INT, ADD live_count INT, ADD last_saved_at DATETIME, ADD last_seen_at DATETIME, ADD save_issue INT, ADD is_preview INT DEFAULT 0, ADD monitor_revision INT DEFAULT 0, ADD deadline_override DATETIME");
+$wpdb->update('wp_olama_exam_attempts',['questions_snapshot_json'=>json_encode([['question_id'=>0,'type'=>'single']])],['id'=>1]);
 verify(Olama_Exam_Engine::autosave(1,'{}')===['saved'=>true],'unchanged autosave');
 verify(Olama_Exam_Engine::autosave(1,'[1]')===['saved'=>true],'changed autosave');
 verify(is_wp_error(Olama_Exam_Engine::submit(1,'broken')),'malformed final rejected');
@@ -119,9 +128,9 @@ foreach([1,2] as $n){
  $wpdb->query("INSERT INTO wp_olama_performance_logs (created_at,request_type,module,method,observed_at) VALUES(NOW(),'ajax','Test','GET',UNIX_TIMESTAMP())");
  sleep(1); Olama_Operations::tick();
 }
-verify(get_option('olama_ops_incidents')[0]['end']>0,'incident recovery');
+verify(get_option('olama_ops_incidents')[0]['end']===null,'unrelated activity cannot close a write incident');
 update_option('olama_ops_changes',[[time(),'Hardened WAF','','Manual marker']],false);
-foreach (['actions','daily','overview','incidents','traffic','compare','database','health'] as $tab) {
+foreach (['notifications','actions','daily','overview','incidents','traffic','compare','database','health'] as $tab) {
  $_GET['tab']=$tab;
  ob_start(); $admin->render_page(); $html=ob_get_clean();
  verify(!str_contains($html,'Warning:') && !$wpdb->last_error,'populated '.$tab);
@@ -167,28 +176,7 @@ verify($healthy['score']===100 && $healthy['status']==='Healthy','full observed 
 $normal['failed']=$normal['write_errors']=1;
 $bad=Olama_Assessment::evaluate($normal,Olama_Cloudflare::data());
 verify($bad['score']<=49 && $bad['status']==='Critical','score capped for critical write failure');
-update_option('olama_ops_mail',1);
-update_option('olama_ops_alerts',[],false);
-$mails=[];
-add_filter('pre_wp_mail',function($unused,$args) use (&$mails){$mails[]=$args;return true;},10,2);
-$live['write_errors']=0;
-Olama_Alerts::check($live,60);
-$live['write_errors']=1;
-Olama_Alerts::check($live,60);
-Olama_Alerts::check($live,60);
-verify(count($mails)===2,'escalation bypasses cooldown and deduplicates');
-$stamp=get_option('olama_ops_alerts')['writes']['first'];
-Olama_Alerts::transition('writes',$stamp,'Acknowledged');
-verify(get_option('olama_ops_alerts')['writes']['state']==='Acknowledged','acknowledgement persists');
-$quiet['confirmed']=1;
-Olama_Alerts::check($quiet,60);
-Olama_Alerts::check($quiet,60);
-verify(get_option('olama_ops_alerts')['writes']['state']==='Recovered' && count($mails)===3,'two observed clean windows send recovery');
-update_option('olama_ops_hour','00:00');
-update_option('olama_ops_daily',1);
-Olama_Alerts::daily();
-Olama_Alerts::daily();
-verify(count(get_option('olama_ops_days'))===1 && count($mails)===4,'daily digest generated once');
+require __DIR__.'/notifications.php';
 update_option('olama_ops_protect',time()+60);
 add_filter('olama_ops_deferrable_hooks',function(){return ['test_backup'];});
 wp_schedule_single_event(time()-2,'test_backup');

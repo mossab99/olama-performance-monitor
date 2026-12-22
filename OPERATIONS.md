@@ -1,4 +1,51 @@
-# Olama Performance Monitor 2.1.1
+# Olama Performance Monitor 2.2.0-beta.2
+
+## Recorder and notification update
+
+The previous recorder used a 60-second WP-Cron recurrence, initially registered from an authorized admin visit. An unsuccessful exam write could also schedule an expedited check. The live dashboard, AJAX polling, REST and Heartbeat do not drive the clock. A gap over 150 seconds immediately qualified for mail, two quiet checks sent recovery and the next gap discarded the previous send flag. There was no cross-worker budget. These stored alert flags were options, not transients. The bundled security sender separately used transient cooldowns.
+
+The recorder uses MySQL connection-owned named locks. Release is automatic on disconnect or session expiration. A live but hung owner is never preempted. Use a single MySQL writer with connection affinity. The new regular check measures elapsed time separately from expedited collection. The 150-second threshold still exposes a missed interval with jitter. A delayed check alone does not imply an LMS failure. Observe regular attempt gaps, success timestamps, errors, duration and the event schedule together. A long attempt gap with short successful runs suggests dispatch delays. Slow runs or failures warrant checking PHP-FPM and database logs. The rolling collection window still caps backfill at ten minutes.
+
+### Deployment on lms.olama.online
+
+1. Test the ZIP on staging. Back up the current plugin directory and database outside the document root. Avoid peak exams. Install the ZIP using Plugins → Add Plugin → Upload Plugin → Replace current with uploaded. Keep the repository deployment source aligned before the next automated deployment.
+2. Open Olama Tools → Performance Monitor → Settings → Notifications with administrator access. Confirm email is disabled. Keep General → Background recording enabled. Existing evidence stays in place. The installer adds the prefixed olama_monitor_mail table with indexed times, budget, signal and status, plus policy and runtime options. No Postfix changes are made.
+3. Check CloudPanel → Sites → lms.olama.online → Cron Jobs, external schedulers, system timers and system cron before adding any runner. As the CloudPanel site user, verify the site root, CLI version, WP-CLI and lock utility. The commands assume the standard CloudPanel home layout and PHP 8.4. Substitute the actual document root or binary if the checks differ.
+
+```sh
+cd "$HOME/htdocs/lms.olama.online" && test -r wp-cron.php && pwd
+/usr/bin/php8.4 -v
+command -v flock wp
+wp option get home
+wp cron event list --fields=hook,next_run_gmt,recurrence | grep olama_ops_tick
+crontab -l
+systemctl list-timers --all | grep -Ei 'wordpress|wp-cron|olama'
+grep -EH 'wp-cron|wp cron event' /etc/crontab /etc/cron.d/* 2>/dev/null
+```
+
+4. If there is no reliable runner, add one **site user** job under Cron Jobs. Set minute, hour, day, month and weekday each to * (every minute). Paste this command in the command field without the schedule prefix.
+
+```sh
+cd "$HOME/htdocs/lms.olama.online" && /usr/bin/flock -n "$HOME/.olama-wp-cron.lock" /usr/bin/php8.4 -f wp-cron.php >> "$HOME/olama-wp-cron.log" 2>&1
+```
+
+This dispatches all due WordPress jobs, including unrelated scheduled work. It bypasses HTTP caching and loopback restrictions. Keep automatic WP-Cron enabled until a replacement has been verified. Do not run two external schedulers. Check log rotation if retaining the diagnostic log.
+
+5. From the site root, run the following checks twice several minutes apart without forcing the event. If WP-CLI is absent use the Notifications diagnostics and CloudPanel job logs. Check at least 15 minutes of activity, including low-traffic periods. Expect one recurring job, regular CLI attempts about 60 seconds apart, advancing successes, zero consecutive failures and no new monitor mail submissions with mail off.
+
+```sh
+wp cron event list --fields=hook,next_run_gmt,recurrence | grep olama_ops_tick
+wp option get olama_ops_runtime --format=json
+wp option get olama_ops_regular
+wp eval 'print_r(Olama_Notifications::stats());'
+tail -n 30 "$HOME/olama-wp-cron.log"
+```
+
+6. Keep email off while the mailbox is full. Resolve the mailbox quota separately. Transport acceptance cannot establish inbox delivery. Existing queued messages can continue retrying. If email is later needed, start with an optional digest and dashboard-only recorder alerts. The defaults allow five submissions per rolling hour and ten per rolling day, reserving one in each for Critical. A submission may have up to five recipients. Tests, reminders, failures and the bundled security summary share these limits. The defaults impose a 60-minute per-signal minimum, six-hour reminders, three failures before a one-hour pause and 30-day transport history. Suppressed events are counted in history and eligible digest summaries, never replayed as a queue.
+
+### Rollback
+
+Disable monitor mail first. Verify both legacy options with `wp option get olama_ops_mail` and `wp option get olama_ops_daily` (zero or missing). Restore the previous plugin directory from the backup. The additional table and options can stay for a forward upgrade. Do not restore a live LMS database over newer student work. Older code lacks the shared budget and can send separate security alerts. Remove only the new CloudPanel job if reverting the scheduler, after verifying the former runner works. Recheck the next scheduled tick and new mail activity.
 
 ## Simple History evidence
 
@@ -32,9 +79,9 @@ Open Overview first. It shows a five-minute assessment, three priority actions a
 
 The score is a heuristic. Exams account for 30 points, website for 20, server and database for 15 each, traffic and monitoring for 10 each. The strongest finding per category deducts 25%, 65% or 100% of its weight for watch, high or critical severity. The worst finding also caps the result at 89, 74 or 49. Coverage measures the sum of areas with usable observations. It does not estimate uptime or statistical certainty. Scoring requires 70% evidence coverage, a current recorder and observed requests. Security counts are shown only with the Security Monitor capability. Unknown and idle areas require verification.
 
-The recorder tracks alerts independently by signal. Acknowledging an alert records review. Marking it resolved clears the pending check, but the live dashboard continues to display evidence and a recurring signal reopens it. Two relevant quiet checks confirm automatic recovery. A later successful operation cannot establish that a specific earlier attempt was repaired. Always verify the affected attempt separately. The recorder retains 150 alert and mail events. Critical alerts, exam errors and recorder delays are eligible at the next check. Other high alerts need two detections. On acceptance, mail is deduplicated until escalation or recovery. Failed sends can retry after five minutes while the signal persists. Use independent uptime checks for outages that prevent WordPress from running.
+Alerts retain their first observation through confirmation, acknowledgement and recovery. Three consecutive adverse checks confirm a normal alert. Critical observations confirm immediately. Recovery requires ten minutes of relevant healthy observations by default. Missing measurements interrupt recovery. Live evidence is available during confirmation. Manual resolution cannot hide fresh observations. Always verify individual failed exam attempts separately. The Action Center retains 150 recent events. The Notifications tab holds the separate transport log. Use independent uptime checks for outages that prevent WordPress from running.
 
-Daily reviews cover the preceding 24 hours. They run once per site date on the first scheduled check at or after 18:00 by default. Adjust the time under Settings. Email is opt-in independently of incident mail. The latest 30 reviews are retained. Application trends retain 1,344 quarter hours for week-over-week comparisons. Cloudflare retains 672 polls. Comparisons require at least 75% time coverage, 20 requests on both sides, similar background mix and traffic volumes within a factor of two.
+Daily reviews cover the preceding 24 hours. They run once per site date on the first scheduled check at or after 18:00 by default. Adjust the time under Settings → Notifications. The email digest requires both the master email switch and digest opt-in. The latest 30 reviews are retained. Application trends retain 1,344 quarter hours for week-over-week comparisons. Cloudflare retains 672 polls. Comparisons require at least 75% time coverage, 20 requests on both sides, similar background mix and traffic volumes within a factor of two.
 
 Overview and Reports offer Download full diagnostic report. Choose a rolling period, site-local calendar day or custom inclusive dates. The JSON separates live readings from historical evidence. Counts reflect retention and sampling. Only whole recorded summary buckets are used. The newest 5,000 redacted request rows, 2,000 profiles, 100 anonymous exam groups, 20 incident contexts and 60 checks are upper bounds. The report excludes request paths, source fingerprints, user IDs, SQL text and free-text markers. Operational metrics are still sensitive. The legacy request log export is separate and contains more identifying details.
 
@@ -78,10 +125,10 @@ Verify with systemctl is-active olama-host.service olama-edge.timer and with the
 
 ## Rollout
 
-1. Back up the site and use staging first. Install the monitor ZIP and open Olama Tools → Performance Monitor as an administrator before peak traffic. The first admin visit upgrades the log table and schedules a one-minute WordPress cron job. Confirm the overview opens and the database migration succeeds.
+1. Back up the site and use staging first. Install the monitor ZIP and open Olama Tools → Performance Monitor as an administrator before peak traffic. Activation, admin setup or cron initializes storage. WordPress repairs a missing one-minute event on init. Confirm the overview opens and the database migration succeeds.
 2. Install the matching Exam Engine 1.3.0 ZIP between exams. Deploy its PHP and JS together, purge cached assets and reopen student sessions. An older server ignores the new final snapshot. Never serve the new JavaScript against older PHP. Roll the pair back together if needed.
 3. Run a short full capture with test accounts. Verify that an idle tab skips saves, then check a changed save, final submission, grading, essay answers, timeout, duplicate click and a disconnected client. Test concurrent students in staging before increasing usage.
-4. Enable background recording and administrator email separately in Settings. Stop capture ends full logging only. Background mode records exam requests, login and XML-RPC paths, 404s, 5xx and about one in ten other requests, reduced to one in a hundred for two minutes after a detected incident. Full captures continue recording all requests except live polling. Compare sampled data cautiously.
+4. Enable background recording in General. Keep monitoring mail disabled until explicitly needed. Stop capture ends full logging only. Background mode records exam requests, login and XML-RPC paths, 404s, 5xx and about one in ten other requests, reduced to one in a hundred for two minutes after a detected incident. Full captures continue recording all requests except live polling. Compare sampled data cautiously.
 5. Keep WP-Cron running at least once per minute with a reliable external scheduler where available. Cron can be delayed if workers stall. Row retention is a target with up to 5,000 old rows removed per run. Choose enough capacity for the desired window. At 100 requests per second, five minutes can require 30,000 rows.
 
 ## Exam rollout checks
@@ -112,7 +159,7 @@ The file holds 360 samples at five-second intervals. It can be inspected indepen
 
 ## Interpreting the data
 
-The live view uses five minutes of retained rows. The technical report also includes older logs. Each cron check uses new observations since the previous check, capped at ten minutes. The recorder retains 60 windows and 20 incidents, including up to ten prior windows and the first and latest triggering windows. Two populated quiet windows indicate recovery. WordPress mail transport must work. A host reading can be absent even when the PHP dashboard works.
+The live view uses five minutes of retained rows. The technical report also includes older logs. Each cron check uses new observations since the previous check, capped at ten minutes. The recorder retains 60 windows and 20 incidents, including up to ten prior windows and the first and latest triggering windows. The evidence window requires ten minutes of healthy observations to close. Email is optional. A host reading can be absent even when the PHP dashboard works.
 
 An exam attempt is counted only after the integrated engine reports an operation. No student answers are sent to the monitor. Attempt keys are pseudonymous. A submission error can include a grading error after a successful database write. Check attempt status before retrying. Earlier validation failures, browser crashes, failed requests that never reach PHP and outstanding unsaved answers are outside this signal. Browser counters arrive on the next write and can be incomplete. Exam IDs alone may overlap across exam types.
 

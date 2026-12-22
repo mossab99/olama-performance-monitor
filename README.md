@@ -1,5 +1,9 @@
 # Olama Performance Monitor
 
+## 2.2.0-beta.2
+
+Monitor mail starts disabled, including upgrades. Open Settings → Notifications for recorder diagnostics, signal policies, rolling limits, digest preview and transport history. See [deployment and rollback](OPERATIONS.md#recorder-and-notification-update).
+
 ## 2.2.0-beta.1
 
 Overview includes sampled sign-in timing and outcomes when Olama Login supplies metrics. See OPERATIONS.md for coverage and rollback.
@@ -38,7 +42,7 @@ Open at **Olama Tools > Security Monitor**. Access defaults to `manage_options` 
 - The heartbeat continues while scans are intentionally paused.
 - Uploads traversal is incremental, bounded, resumable, and never follows symlinks.
 - Stale heartbeat or `DISABLE_WP_CRON` produces an operational warning, not a malware claim.
-- New CRITICAL findings queue `wp_mail()` alerts with fingerprint cooldown and recurrence/escalation bypass.
+- Critical findings share one scheduled security summary and the monitor mail budget. The security cooldown is an additional minimum. Individual findings remain in the security log.
 - Evidence excludes request bodies, passwords, cookies, nonces, authorization headers, and credentials. IPs are masked by default.
 
 For production, use a real server scheduler for `wp-cron.php` when traffic-driven WP-Cron is disabled. The plugin does not configure server cron.

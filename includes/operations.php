@@ -2,7 +2,7 @@
 defined('ABSPATH') || exit;
 
 class Olama_Operations {
-    const OPTIONS = ['record','pressure','history','incidents','mail','protect','versions','changes','last_mail','cursor','limits','trends','alerts','notifications','hour','daily','digest_date','days','seen','enabled_since'];
+    const OPTIONS = ['record','pressure','history','incidents','mail','protect','versions','changes','last_mail','cursor','limits','trends','alerts','notifications','hour','daily','digest_date','days','seen','enabled_since','mail_schema','policy','pause','runtime','regular','transitions'];
     const JOB = 'olama_ops_tick';
 
     public static function boot() {
@@ -10,21 +10,33 @@ class Olama_Operations {
             $s['olama_minute'] = ['interval'=>60, 'display'=>'Olama monitoring minute'];
             return $s;
         });
+        add_action('init', static function() {
+            if (wp_doing_cron() || (defined('WP_CLI') && WP_CLI)) self::setup();
+            else Olama_Recorder::ensure();
+        });
         add_action('admin_init', [__CLASS__, 'install']);
         add_action('olama_ops_urgent',[__CLASS__,'tick']);
         add_action(self::JOB, [__CLASS__, 'tick']);
         add_action(self::JOB, ['Olama_Alerts','daily'],20);
+        add_action(self::JOB, ['Olama_Notifications','clean'],30);
         add_filter('pre_get_ready_cron_jobs', [__CLASS__, 'protect']);
         register_deactivation_hook(OLAMA_PERF_FILE, [__CLASS__, 'disable']);
+    }
+
+    public static function setup() {
+        if (!get_option('olama_ops_mail_schema') || (int)get_option(Olama_Performance_Monitor_Activator::SCHEMA_OPTION)!==Olama_Performance_Monitor_Activator::SCHEMA_VERSION) {
+            Olama_Lock::run('install',static function() {
+                if (Olama_Performance_Monitor_Activator::maybe_upgrade()) Olama_Notifications::install();
+            });
+        }
+        Olama_Recorder::ensure(true);
     }
 
     public static function install() {
         if (wp_doing_ajax() || !current_user_can('olama_access_tools')) return;
         if (!in_array($_GET['page'] ?? '', ['olama-tools','olama-performance-monitor'],true) && wp_next_scheduled(self::JOB)
             && (int)get_option(Olama_Performance_Monitor_Activator::SCHEMA_OPTION)===Olama_Performance_Monitor_Activator::SCHEMA_VERSION) return;
-        if (Olama_Performance_Monitor_Activator::maybe_upgrade() && !wp_next_scheduled(self::JOB)) {
-            wp_schedule_event(time()+60, 'olama_minute', self::JOB);
-        }
+        self::setup();
         $versions = [];
         foreach (get_option('active_plugins', []) as $plugin) {
             if (strpos($plugin, 'olama-') !== 0 || !is_file(WP_PLUGIN_DIR.'/'.$plugin)) continue;
@@ -44,7 +56,10 @@ class Olama_Operations {
     }
 
     public static function disable() {
-        wp_clear_scheduled_hook(self::JOB);
+        wp_unschedule_hook(self::JOB);
+        foreach (['olama_security_notify','olama_security_heartbeat','olama_security_quick_scan','olama_security_continue_scan'] as $hook) {
+            wp_unschedule_hook($hook);
+        }
         wp_clear_scheduled_hook('olama_ops_urgent');
         delete_option('olama_ops_protect');
     }
@@ -182,22 +197,33 @@ class Olama_Operations {
     }
 
     public static function tick() {
-        if ((int)get_option(Olama_Performance_Monitor_Activator::SCHEMA_OPTION) !== Olama_Performance_Monitor_Activator::SCHEMA_VERSION) return;
-        $now=time();
-        $from=max($now-600,(int)get_option('olama_ops_cursor',$now-60));
-        if ($from >= $now) return;
+        Olama_Recorder::run([__CLASS__,'collect']);
+    }
+
+    public static function collect($now,$urgent) {
+        if ((int)get_option(Olama_Performance_Monitor_Activator::SCHEMA_OPTION)!==Olama_Performance_Monitor_Activator::SCHEMA_VERSION) {
+            throw new Olama_Recorder_Error('Recorder schema unavailable');
+        }
+        $cursor=(int)Olama_Lock::read('cursor',$now-60);
+        $from=max($now-600,$cursor);
+        if ($from >= $now) {
+            if (!$urgent && $from===$now) update_option('olama_ops_regular',$now,false);
+            return;
+        }
         $records=get_option('olama_ops_incidents',[]);
         $open=$records && empty($records[0]['end']);
         $state=Olama_Performance_Monitor_Logger::get_state();
         $last_end=$state['stopped_at'] ?: $state['expires_at'];
         if (!$open && !get_option('olama_ops_record') && !Olama_Performance_Monitor_Logger::is_currently_enabled() && $last_end<$from) {
-            Olama_Performance_Monitor_Logger::enforce_retention();
+            // No new samples while idle. Retention is enforced after collection.
             return;
         }
         $r=self::snapshot($from,$now);
-        if (!$r) return;
-        update_option('olama_ops_cursor',$now,false);
-        if (!$r['n'] && !get_option('olama_ops_record') && !Olama_Performance_Monitor_Logger::is_currently_enabled() && !$open) return;
+        if (!$r || !Olama_Lock::owns('tick')) throw new Olama_Recorder_Error('Snapshot unavailable');
+        if (!$r['n'] && !get_option('olama_ops_record') && !Olama_Performance_Monitor_Logger::is_currently_enabled() && !$open) {
+            update_option('olama_ops_cursor',$now,false);
+            return;
+        }
         $history=get_option('olama_ops_history',[]);
         $prev=end($history);
         if ($prev && $prev['time']==$from) {
@@ -214,8 +240,10 @@ class Olama_Operations {
         }
         // Capture may have just restarted after an intentional idle interval.
         $since=(int)get_option('olama_ops_enabled_since',0);
-        $gap=$now-max($from,$since,(int)$state['started_at']);
-        Olama_Alerts::check($r,$gap);
+        $regular=(int)get_option('olama_ops_regular',$cursor);
+        $gap=$now-max($regular,$since,(int)$state['started_at']);
+        Olama_Alerts::check($r,$gap,$urgent);
+        if (!Olama_Lock::owns('tick')) throw new Olama_Recorder_Error('Recorder disconnected');
         Olama_Insights::archive($r);
         $event='';
         if ($open && isset($records[0]['anchor']) && empty($records[0]['context_done'])) {
@@ -243,11 +271,16 @@ class Olama_Operations {
             }
             $records[0]['last']=$r;
             $records[0]['quiet']=0;
-        } elseif ($open && $r['n']) {
-            // A recovery needs new measurements for the resources that triggered it.
-            if ($records[0]['last']['host'] && !$r['host']) $records[0]['quiet']=-1;
-            $records[0]['quiet']++;
-            if ($records[0]['quiet']>=2) {
+            unset($records[0]['healthy_since']);
+        } elseif ($open && !$urgent) {
+            // This evidence envelope is separate from individual signal lifecycles.
+            $last=$records[0]['last'];
+            $observed=$r['n'] && (!$last['host'] || $r['host']) && (!$last['failed'] || $r['confirmed'])
+                && (empty($last['host']['peak_queue']) || isset($r['host']['queue']))
+                && (empty($last['db']) || $r['db']!==null);
+            if (!$observed || $gap>Olama_Recorder::LATE) unset($records[0]['healthy_since']);
+            if ($observed) $records[0]['healthy_since']=$records[0]['healthy_since'] ?? $now;
+            if (isset($records[0]['healthy_since']) && $now-$records[0]['healthy_since']>=600) {
                 $records[0]['end']=$now;
                 $records[0]['after']=$r;
                 $event='Recovered';
@@ -256,6 +289,9 @@ class Olama_Operations {
         if ($open || $event) update_option('olama_ops_incidents',array_slice($records,0,20),false);
         Olama_Performance_Monitor_Logger::enforce_retention();
         $history[]=$r;
-        update_option('olama_ops_history',array_slice($history,-60),false);
+        if (!Olama_Lock::owns('tick')) throw new Olama_Recorder_Error('Lost ownership before history write');
+        if (!update_option('olama_ops_history',array_slice($history,-60),false)) throw new Olama_Recorder_Error('History write failed');
+        if (!update_option('olama_ops_cursor',$now,false)) throw new Olama_Recorder_Error('Cursor write failed');
+        if (!$urgent && !update_option('olama_ops_regular',$now,false)) throw new Olama_Recorder_Error('Regular timestamp write failed');
     }
 }

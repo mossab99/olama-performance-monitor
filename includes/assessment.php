@@ -7,12 +7,12 @@ final class Olama_Assessment {
     const RANK = ['Info'=>0,'Watch'=>1,'High'=>2,'Critical'=>3];
 
     public static function collectors($r,$edge,$now) {
-        $cursor=(int)get_option('olama_ops_cursor',0);
+        $cursor=(int)get_option('olama_ops_regular',get_option('olama_ops_cursor',0));
         $enabled=get_option('olama_ops_record') || Olama_Performance_Monitor_Logger::is_currently_enabled();
         $latest=$edge['rows'] ?? [];
         $last=end($latest);
         return [
-            'recorder'=>!$enabled?'Off':(!$cursor?'Waiting':($now-$cursor>150?'Delayed':'Current')),
+            'recorder'=>!$enabled?'Off':(!$cursor?'Waiting':($now-$cursor>Olama_Recorder::LATE?'Delayed':'Current')),
             'last_check'=>$cursor ?: null,
             'host'=>empty($r['host'])?'Missing or stale':'Current',
             'pool'=>isset($r['host']['queue'])?'Current':'Unavailable',
